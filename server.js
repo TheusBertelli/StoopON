@@ -5,6 +5,12 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { randomInt, randomUUID } from 'node:crypto';
+import {
+  advanceSharedReviewProgress,
+  createSharedReviewProgress,
+  getReviewCategoryDuration,
+  snapshotSharedReviewProgress
+} from './lib/review-timer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,7 +23,7 @@ const io = new Server(httpServer, {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.5.0';
 const MAX_PLAYERS = 50;
 const MAX_LOBBY_CATEGORIES = 16;
 const MAX_MATCH_CATEGORIES = 12;
@@ -190,7 +196,9 @@ function makeRoom(hostSocket, name, preferredAvatar = null) {
     roundEndsAt: null,
     answerSyncGraceUntil: 0,
     reviewEndsAt: null,
-    reviewDuration: 60,
+    reviewDuration: 12,
+    reviewCategoryDuration: 12,
+    reviewProgress: null,
     timer: null,
     chat: [{ id: randomUUID(), system: true, text: `${name} criou a sala.`, at: Date.now() }],
     lastRound: null,
@@ -211,7 +219,6 @@ function makePlayer(id, name, isHost = false, preferredAvatar = null) {
     avatar: chosenAvatar,
     score: 0,
     answers: {},
-    reviewDone: false,
     joinedAt: Date.now(),
     isHost,
     sessionToken: randomUUID(),
@@ -264,7 +271,6 @@ function roomSnapshot(room, viewerId) {
     isHost: player.id === room.hostId,
     connected: player.connected !== false,
     filledCount: Object.values(player.answers).filter(value => String(value).trim()).length,
-    reviewDone: player.reviewDone,
     answers: revealAnswers || player.id === viewerId ? { ...player.answers } : undefined
   }));
 
@@ -291,8 +297,12 @@ function roomSnapshot(room, viewerId) {
   }
 
   const effectiveMaxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
+  const sharedReviewProgress = room.phase === 'review'
+    ? snapshotSharedReviewProgress(room.reviewProgress)
+    : null;
 
   return {
+    serverTime: Date.now(),
     roomId: room.id,
     code: room.code,
     gameId: room.gameId,
@@ -316,8 +326,13 @@ function roomSnapshot(room, viewerId) {
     letter: room.letter,
     roundEndsAt: room.roundEndsAt,
     answerSyncGraceUntil: room.answerSyncGraceUntil,
-    reviewEndsAt: room.reviewEndsAt,
-    reviewDuration: room.reviewDuration,
+    reviewEndsAt: room.phase === 'review' ? sharedReviewProgress?.endsAt ?? null : null,
+    reviewStartedAt: room.phase === 'review' ? sharedReviewProgress?.startedAt ?? null : null,
+    reviewCategoryIndex: room.phase === 'review' ? sharedReviewProgress?.currentIndex ?? 0 : null,
+    reviewDuration: room.reviewCategoryDuration || room.reviewDuration,
+    reviewCategoryDuration: room.reviewCategoryDuration || room.reviewDuration,
+    reviewProgress: sharedReviewProgress,
+    reviewReadyPlayerIds: sharedReviewProgress?.readyPlayerIds ?? [],
     chat: room.chat,
     answerCards,
     lastRound: room.lastRound,
@@ -337,6 +352,93 @@ function broadcastRoom(room, excludeId = null) {
 function clearRoomTimer(room) {
   if (room.timer) clearTimeout(room.timer);
   room.timer = null;
+}
+
+function scheduleSharedReviewTimer(room) {
+  if (room.phase !== 'review' || !room.reviewProgress || room.reviewProgress.completed) return;
+  clearRoomTimer(room);
+  const expectedIndex = room.reviewProgress.currentIndex;
+  const expectedEndsAt = room.reviewProgress.endsAt;
+  const delay = Math.max(0, Number(expectedEndsAt) - Date.now());
+  room.timer = setTimeout(() => advanceSharedReviewCategory(room, expectedIndex, expectedEndsAt), delay);
+  room.timer.unref?.();
+}
+
+function advanceSharedReviewCategory(room, expectedIndex, expectedEndsAt) {
+  if (room.phase !== 'review' || !room.reviewProgress) return false;
+  if (room.reviewProgress.currentIndex !== expectedIndex || room.reviewProgress.endsAt !== expectedEndsAt) return false;
+
+  const transition = advanceSharedReviewProgress(room.reviewProgress, Date.now(), { force: true });
+  if (transition.status === 'waiting') {
+    scheduleSharedReviewTimer(room);
+    return false;
+  }
+  if (transition.status === 'finished' || transition.status === 'completed') {
+    finishRound(room);
+    return true;
+  }
+
+  room.reviewEndsAt = room.reviewProgress.endsAt;
+  addChat(room, `Tempo encerrado! Próximo tema: ${transition.category}.`, true);
+  broadcastRoom(room);
+  scheduleSharedReviewTimer(room);
+  return true;
+}
+
+function finishRound(room) {
+  if (room.phase !== 'review') return;
+  clearRoomTimer(room);
+  room.lastRound = evaluateRound(room);
+  room.phase = 'results';
+  room.reviewEndsAt = null;
+  room.reviewProgress = null;
+  addChat(room, `Pontuação da rodada ${room.round} calculada.`, true);
+  broadcastRoom(room);
+}
+
+function getReviewEligiblePlayers(room) {
+  return room.players.filter(player => player.connected !== false);
+}
+
+function playerHasReviewedCurrentCategory(room, player) {
+  if (!room?.reviewProgress || !player) return false;
+  const category = room.settings.categories[room.reviewProgress.currentIndex];
+  if (!category) return false;
+  const cards = room.players.filter(owner => owner.id !== player.id && String(owner.answers?.[category] ?? '').trim());
+  return cards.every(owner => Object.prototype.hasOwnProperty.call(room.votes?.[owner.id]?.[category] ?? {}, player.id));
+}
+
+function tryAdvanceSharedReviewWhenReady(room) {
+  if (room.phase !== 'review' || !room.reviewProgress || room.reviewProgress.completed) return false;
+  const eligible = getReviewEligiblePlayers(room);
+  const ready = new Set(room.reviewProgress.readyPlayerIds || []);
+  for (const player of eligible) if (ready.has(player.id)) continue;
+  if (!eligible.length || eligible.some(player => !ready.has(player.id))) return false;
+  const expectedIndex = room.reviewProgress.currentIndex;
+  const expectedEndsAt = room.reviewProgress.endsAt;
+  const transition = advanceSharedReviewProgress(room.reviewProgress, Date.now(), { force: true });
+  if (transition.status === 'finished' || transition.status === 'completed') {
+    finishRound(room);
+    return true;
+  }
+  room.reviewEndsAt = room.reviewProgress.endsAt;
+  addChat(room, `Todos concluíram o tema! Próximo tema: ${transition.category}.`, true);
+  broadcastRoom(room);
+  scheduleSharedReviewTimer(room);
+  return expectedIndex !== room.reviewProgress.currentIndex || expectedEndsAt !== room.reviewProgress.endsAt;
+}
+
+function categoryIsCurrentForReview(room, category) {
+  return room.phase === 'review' &&
+    room.reviewProgress &&
+    room.settings.categories[room.reviewProgress.currentIndex] === category;
+}
+
+function expireSharedReviewCategoryIfNeeded(room) {
+  if (room.phase !== 'review' || !room.reviewProgress) return false;
+  if (Date.now() < Number(room.reviewProgress.endsAt)) return false;
+  advanceSharedReviewCategory(room, room.reviewProgress.currentIndex, room.reviewProgress.endsAt);
+  return true;
 }
 
 function getRoomLetterPool(room) {
@@ -370,6 +472,7 @@ function drawMatchCategories(room) {
 
 function startRound(room) {
   clearRoomTimer(room);
+  room.reviewProgress = null;
   room.round += 1;
   room.phase = 'playing';
   room.letter = drawLetter(room);
@@ -381,7 +484,6 @@ function startRound(room) {
   room.votes = {};
   for (const player of room.players) {
     player.answers = {};
-    player.reviewDone = false;
   }
   addChat(room, `Rodada ${room.round} começou! A letra é ${room.letter}.`, true);
   // A half-second grace lets the last debounced input batch reach the server at zero.
@@ -415,10 +517,12 @@ function endRound(room, reason = 'stop', stopperPlayer = null) {
   // On timeout, accept a short network grace for the final debounced answer batch.
   room.answerSyncGraceUntil = reason === 'tempo' ? Date.now() + 1500 : 0;
   const connectedCount = Math.max(2, room.players.filter(player => player.connected !== false).length);
-  room.reviewDuration = Math.min(900, Math.max(60, (connectedCount - 1) * room.settings.categories.length * 4));
-  room.reviewEndsAt = Date.now() + room.reviewDuration * 1000;
+  room.reviewCategoryDuration = getReviewCategoryDuration(connectedCount);
+  room.reviewDuration = room.reviewCategoryDuration;
+  room.reviewProgress = createSharedReviewProgress(room.settings.categories, room.reviewCategoryDuration);
+  room.reviewEndsAt = room.reviewProgress.endsAt;
   initializeDefaultReviewVotes(room);
-  for (const player of room.players) player.reviewDone = false;
+  scheduleSharedReviewTimer(room);
   if (reason === 'stop' && stopperPlayer) {
     room.stoppedBy = { id: stopperPlayer.id, name: stopperPlayer.name, avatar: stopperPlayer.avatar };
     addChat(room, `${stopperPlayer.name} gritou STOP!`, true, stopperPlayer, { isStopAlert: true });
@@ -426,7 +530,6 @@ function endRound(room, reason = 'stop', stopperPlayer = null) {
     room.stoppedBy = null;
     addChat(room, reason === 'tempo' ? 'O tempo acabou! Hora de conferir as respostas.' : 'STOP! Rodada encerrada. Hora de conferir as respostas.', true);
   }
-  room.timer = setTimeout(() => finishRound(room), room.reviewDuration * 1000);
   broadcastRoom(room);
 }
 
@@ -502,16 +605,6 @@ function evaluateRound(room) {
   }
   results.sort((a, b) => b.roundPoints - a.roundPoints || b.totalScore - a.totalScore || a.name.localeCompare(b.name, 'pt-BR'));
   return { letter: room.letter, round: room.round, results, votes: voteSnapshot, completedAt: Date.now() };
-}
-
-function finishRound(room) {
-  if (room.phase !== 'review') return;
-  clearRoomTimer(room);
-  room.lastRound = evaluateRound(room);
-  room.phase = 'results';
-  room.reviewEndsAt = null;
-  addChat(room, `Pontuação da rodada ${room.round} calculada.`, true);
-  broadcastRoom(room);
 }
 
 function validateSettings(input, current, currentPlayersCount = 1) {
@@ -598,9 +691,7 @@ function removePlayer(room, socketId) {
     broadcastPublicRooms();
     return;
   }
-  const connected = room.players.filter(item => item.connected !== false);
-  if (room.phase === 'review' && connected.every(item => item.reviewDone)) finishRound(room);
-  else broadcastRoom(room);
+  broadcastRoom(room);
   broadcastPublicRooms();
 }
 
@@ -643,6 +734,9 @@ function migratePlayerIdentity(room, oldId, newId) {
         delete votes[oldId];
       }
     }
+  }
+  if (room.reviewProgress?.readyPlayerIds) {
+    room.reviewProgress.readyPlayerIds = room.reviewProgress.readyPlayerIds.map(id => id === oldId ? newId : id);
   }
   for (const entry of room.finalRanking ?? []) if (entry.id === oldId) entry.id = newId;
 }
@@ -788,17 +882,31 @@ io.on('connection', socket => {
     endRound(room, 'stop', player);
   });
 
+  // Older browser tabs may still send these events. Shared review no longer
+  // allows manual navigation or per-player completion.
+  socket.on('changeReviewCategory', (_payload = {}, callback = () => {}) => {
+    callback({ ok: false, error: 'Os temas avançam automaticamente para todos quando o tempo termina.' });
+  });
+
   socket.on('castVote', (payload = {}, callback = () => {}) => {
     const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
     const voter = getPlayer(room, socket.id);
     if (!room || !voter) return callback({ ok: false, error: 'Você não está nessa sala.' });
-    if (room.phase !== 'review') return callback({ ok: false, error: 'A votação não está aberta.' });
-    if (voter.reviewDone) return callback({ ok: false, error: 'Você já concluiu sua conferência.' });
+    if (room.phase !== 'review' || !room.reviewProgress) return callback({ ok: false, error: 'A votação não está aberta.' });
+
+    if (expireSharedReviewCategoryIfNeeded(room)) {
+      return callback({ ok: false, error: 'O tempo deste tema terminou. Todos avançaram para a próxima categoria.' });
+    }
+
     const answerPlayerId = cleanText(payload.playerId, 80);
     const category = cleanText(payload.category, 26);
     const owner = getPlayer(room, answerPlayerId);
     if (!owner || owner.id === voter.id) return callback({ ok: false, error: 'Você não pode votar na própria resposta.' });
     if (!room.settings.categories.includes(category)) return callback({ ok: false, error: 'Categoria inválida.' });
+    if (!categoryIsCurrentForReview(room, category)) {
+      const activeCategory = room.settings.categories[room.reviewProgress.currentIndex];
+      return callback({ ok: false, error: `A votação atual é do tema ${activeCategory}.` });
+    }
     if (!String(owner.answers[category] ?? '').trim()) return callback({ ok: false, error: 'Não há resposta para avaliar.' });
     if (typeof payload.valid !== 'boolean') return callback({ ok: false, error: 'Voto inválido.' });
     room.votes ??= {};
@@ -823,29 +931,26 @@ io.on('connection', socket => {
     io.to(room.code).emit('voteUpdate', voteUpdate);
   });
 
-  socket.on('finishReview', (payload = {}, callback = () => {}) => {
+  socket.on('advanceReview', (payload = {}, callback = () => {}) => {
     const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
-    const player = getPlayer(room, socket.id);
-    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
-    if (room.phase !== 'review') return callback({ ok: false, error: 'A conferência já foi encerrada.' });
+    const voter = getPlayer(room, socket.id);
+    if (!room || !voter) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.phase !== 'review' || !room.reviewProgress) return callback({ ok: false, error: 'A votação não está aberta.' });
+    if (expireSharedReviewCategoryIfNeeded(room)) return callback({ ok: false, error: 'O tempo deste tema terminou. Todos avançaram para a próxima categoria.' });
+    if (!playerHasReviewedCurrentCategory(room, voter)) return callback({ ok: false, error: 'Vote em todas as respostas antes de avançar.' });
+    room.reviewProgress.readyPlayerIds ??= [];
+    if (!room.reviewProgress.readyPlayerIds.includes(voter.id)) room.reviewProgress.readyPlayerIds.push(voter.id);
+    const eligible = getReviewEligiblePlayers(room);
+    const readyCount = room.reviewProgress.readyPlayerIds.filter(id => eligible.some(player => player.id === id)).length;
+    const allReady = readyCount === eligible.length;
+    callback({ ok: true, waiting: !allReady, readyCount, totalPlayers: eligible.length });
+    broadcastRoom(room);
+    if (allReady) tryAdvanceSharedReviewWhenReady(room);
+  });
 
-    const missingVotes = [];
-    for (const category of room.settings.categories) {
-      for (const owner of room.players) {
-        if (owner.id === player.id) continue;
-        if (!String(owner.answers[category] ?? '').trim()) continue;
-        const vote = room.votes?.[owner.id]?.[category]?.[player.id];
-        if (typeof vote !== 'boolean') missingVotes.push(category);
-      }
-    }
-    if (missingVotes.length) {
-      return callback({ ok: false, error: 'Conclua a votação de todas as respostas antes de finalizar.', missingVotes: [...new Set(missingVotes)] });
-    }
-
-    player.reviewDone = true;
-    callback({ ok: true });
-    io.to(room.code).emit('reviewProgress', { code: room.code, playerId: player.id, reviewDone: true });
-    if (room.players.filter(item => item.connected !== false).every(item => item.reviewDone)) finishRound(room);
+  // Finalization is controlled exclusively by the room-wide timer.
+  socket.on('finishReview', (_payload = {}, callback = () => {}) => {
+    callback({ ok: false, error: 'A conferência termina automaticamente após o último tema.' });
   });
 
   socket.on('continueGame', (payload = {}, callback = () => {}) => {

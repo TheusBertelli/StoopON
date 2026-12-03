@@ -3101,3 +3101,63 @@ body {
   .public-room-actions { grid-template-columns: 1fr; }
   .public-room-details span { font-size: 8px; }
 }
+
+
+/* Votação: cada tema possui um prazo independente por jogador. */
+.review-theme-clock-note {
+  display: inline-block;
+  margin-left: 5px;
+  color: var(--orange);
+  font-size: .78em;
+  font-weight: 900;
+  letter-spacing: .035em;
+}
+.review-expired-note {
+  margin: 10px auto 0;
+  padding: 6px 12px;
+  width: fit-content;
+  border: 1px solid rgba(255, 107, 53, .48);
+  border-radius: 999px;
+  color: #ffd5bd;
+  background: rgba(255, 107, 53, .12);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .06em;
+  text-align: center;
+}
+.review-category-timer.is-expired .timer-striped-fill {
+  width: 0 !important;
+  background: #8f7d94;
+  background-image: none;
+}
+.review-category-timer.is-expired .timer-value { color: #ff9b77; }
+@media (prefers-reduced-motion: reduce) {
+  .review-expired-note { transition: none; animation: none; }
+}
+
+
+/* Shared review: ready-to-advance control. */
+.review-ready-control { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 12px auto 0; }
+.review-advance-btn { min-width: 230px; height: 46px; }
+.review-advance-btn:disabled { opacity: .55; cursor: not-allowed; transform: none !important; filter: none !important; }
+.review-advance-hint { max-width: 520px; color: #aaa4db; text-align: center; font-size: 9px; font-weight: 800; }
+.review-ready-control.is-ready .review-advance-btn { background: linear-gradient(180deg, #d8d1ff 0%, #aaa0ed 100%); }
+
+/* Round letter reveal: a playful wheel without bloom/glow. */
+.round-letter-reveal-overlay { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; overflow: hidden; border-radius: inherit; background: rgba(24,17,36,.88); animation: roundRevealIn .22s ease-out both; pointer-events: none; }
+.round-letter-reveal-overlay.is-leaving { animation: roundRevealOut .3s ease-in both; }
+.round-letter-reveal-card { width: min(92vw, 430px); padding: 22px 24px 26px; border: 3px solid #241735; border-radius: 24px; background: linear-gradient(145deg,#2b204e,#24193f); box-shadow: 0 8px 0 #120d1e; text-align: center; }
+.round-reveal-eyebrow { color: #ffd000; font-size: 11px; font-weight: 1000; letter-spacing: 2px; }
+.round-letter-reveal-card h2 { margin: 2px 0 0; color: #fff8e8; font-size: 17px; letter-spacing: 1.5px; }
+.round-reveal-wheel { position: relative; width: 210px; height: 210px; margin: 14px auto 10px; }
+.round-reveal-wheel-face { position: absolute; inset: 4px; border: 6px solid #241735; border-radius: 50%; background: conic-gradient(#ffd000 0deg 30deg,#ff6b35 30deg 60deg,#fff8e8 60deg 90deg,#ffd000 90deg 120deg,#ff6b35 120deg 150deg,#fff8e8 150deg 180deg,#ffd000 180deg 210deg,#ff6b35 210deg 240deg,#fff8e8 240deg 270deg,#ffd000 270deg 300deg,#ff6b35 300deg 330deg,#fff8e8 330deg 360deg); box-shadow: inset 0 0 0 8px rgba(36,23,53,.12); animation: rouletteSpin 1.9s cubic-bezier(.12,.78,.18,1) both; }
+.round-reveal-wheel-face span { position: absolute; left: 50%; top: 50%; width: 30px; margin: -15px; color: #241735; font-size: 14px; font-weight: 1000; transform: rotate(calc(var(--i) * 30deg)) translateY(-78px) rotate(calc(var(--i) * -30deg)); }
+.round-reveal-pointer { position: absolute; z-index: 3; left: 50%; top: -3px; width: 0; height: 0; transform: translateX(-50%); border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 25px solid #ff6b35; filter: drop-shadow(0 3px 0 #241735); }
+.round-reveal-center { position: absolute; z-index: 4; inset: 64px; display: grid; place-items: center; border: 5px solid #241735; border-radius: 50%; color: #241735; background: #fff8e8; box-shadow: 0 4px 0 #241735; animation: revealLetterPop .45s 1.65s cubic-bezier(.2,1.5,.3,1) both; }
+.round-reveal-center strong { font-size: 54px; line-height: 1; font-weight: 1000; }
+.round-reveal-letter { margin-top: 2px; color: #ffd000; font-size: 32px; line-height: 1; font-weight: 1000; letter-spacing: 2px; animation: revealLetterPop .45s 1.65s cubic-bezier(.2,1.5,.3,1) both; }
+@keyframes rouletteSpin { from { transform: rotate(-40deg); } to { transform: rotate(720deg); } }
+@keyframes revealLetterPop { from { opacity: 0; transform: scale(.55) rotate(-5deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes roundRevealIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes roundRevealOut { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .round-letter-reveal-overlay, .round-reveal-wheel-face, .round-reveal-center, .round-reveal-letter { animation: none !important; } }

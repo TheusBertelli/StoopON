@@ -1,4 +1,30 @@
+## 1.5.0 — Avanço por prontidão, roleta de letras e ajustes de ritmo
+
+- Adicionado botão AVANÇAR na conferência: cada jogador marca quando terminou de votar e a categoria muda para todos assim que todos os jogadores conectados estiverem prontos.
+- O cronômetro da categoria continua como limite máximo e fallback.
+- Adicionada animação de roleta para revelar a letra no início de cada rodada.
+- Corrigido o crescimento do painel de chat ao receber novas mensagens.
+- Rebalanceado o tempo de votação por tema para 10–30 segundos, proporcional ao número de participantes, reduzindo esperas excessivas em partidas longas.
+
 # Changelog
+
+## 1.4.1 — Votação sincronizada por tema para toda a sala
+- Corrigido o funcionamento do temporizador da conferência: cada categoria agora tem um único prazo compartilhado por todos os participantes.
+- Todos os jogadores permanecem na mesma categoria durante o intervalo; quem termina seus votos antes aguarda o restante do tempo.
+- Ao fim do prazo, o servidor avança a categoria para todos simultaneamente e inicia um novo prazo compartilhado.
+- Removida a navegação manual entre temas e a conclusão individual da conferência.
+- O servidor rejeita votos enviados para categorias fora da etapa global ativa e votos recebidos depois do prazo.
+- A rodada termina automaticamente quando o tempo do último tema acaba.
+- Atualizados os identificadores de versão e cache-busting para `1.4.1`.
+
+## 1.4.0 — Temporizador individual por tema na conferência
+- Substituído o cronômetro único da fase de votação por temporizadores independentes para cada categoria e cada jogador.
+- O prazo de um tema começa quando o jogador o abre pela primeira vez; revisitar o tema não reinicia sua contagem.
+- O servidor controla os prazos, bloqueia votos após o vencimento e avança automaticamente para o próximo tema quando o tema atual acaba.
+- Temas expirados podem ser consultados, mas não recebem votos tardios; eles são ignorados ao avançar e ao concluir a avaliação, evitando travamentos quando o prazo termina.
+- Cada jogador pode avançar em seu próprio ritmo; a conclusão individual continua sincronizada com os demais participantes.
+- O tempo por tema é calculado conforme a quantidade de jogadores (mínimo de 12 segundos, máximo de 45 segundos).
+- Atualizados os identificadores de versão e cache-busting para `1.4.0`.
 
 ## 1.2.0 — Avatares ilustrados, ícones e animações
 - Substituídos os avatares emoji por nove personagens PNG enviados pelo usuário, compartilhados entre seleção, jogadores, chat e resultados.

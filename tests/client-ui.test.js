@@ -160,24 +160,26 @@ test('typing preserves spaces and syncs a batch instead of sending each key sepa
   assert.equal(batches[0].payload.answers.Animal, '  Narval ');
 });
 
-test('review displays all opponent answers for one category and only advances after the whole category is voted', async () => {
+test('review shows one shared theme and waits for the room-wide timer before everyone advances', async () => {
+  const firstDeadline = Date.now() + 12000;
   const state = {
-    code: 'AB234', phase: 'review', hostId: 'player-a', isHost: true,
-    connectedPlayers: 2, maxPlayers: 50, me: { id: 'player-a' },
+    code: 'AB234', gameId: 'game-review-shared', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 3, maxPlayers: 50, me: { id: 'player-a' },
     players: [
-      { id: 'player-a', name: 'Eu', avatar: '🦊', score: 0, isHost: true, connected: true, filledCount: 2, reviewDone: false },
-      { id: 'player-b', name: 'Amigo', avatar: '🐼', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false },
-      { id: 'player-c', name: 'Outro', avatar: '🐸', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false }
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2 },
+      { id: 'player-b', name: 'Amigo', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2 },
+      { id: 'player-c', name: 'Outro', avatar: 'dog.png', score: 0, isHost: false, connected: true, filledCount: 2 }
     ],
     settings: { rounds: 1, duration: 60, categories: ['Animal', 'Objeto'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
     round: 1, letter: 'E', roundEndsAt: null, answerSyncGraceUntil: 0,
-    reviewEndsAt: Date.now() + 60000, reviewDuration: 60, chat: [],
+    reviewCategoryIndex: 0, reviewStartedAt: firstDeadline - 12000, reviewEndsAt: firstDeadline, reviewDuration: 12, reviewCategoryDuration: 12,
+    reviewProgress: { categories: ['Animal', 'Objeto'], currentIndex: 0, duration: 12, startedAt: firstDeadline - 12000, endsAt: firstDeadline, completed: false },
+    chat: [],
     answerCards: [
-      { playerId: 'player-a', playerName: 'Eu', avatar: '🦊', category: 'Animal', value: 'Emu', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
-      { playerId: 'player-b', playerName: 'Amigo', avatar: '🐼', category: 'Animal', value: 'Elefante', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
-      { playerId: 'player-c', playerName: 'Outro', avatar: '🐸', category: 'Animal', value: 'Ema', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
-      { playerId: 'player-b', playerName: 'Amigo', avatar: '🐼', category: 'Objeto', value: 'Escada', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
-      { playerId: 'player-c', playerName: 'Outro', avatar: '🐸', category: 'Objeto', value: 'Espelho', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null }
+      { playerId: 'player-b', playerName: 'Amigo', avatar: 'cat.png', category: 'Animal', value: 'Elefante', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: true },
+      { playerId: 'player-c', playerName: 'Outro', avatar: 'dog.png', category: 'Animal', value: 'Ema', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: true },
+      { playerId: 'player-b', playerName: 'Amigo', avatar: 'cat.png', category: 'Objeto', value: 'Escada', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: true },
+      { playerId: 'player-c', playerName: 'Outro', avatar: 'dog.png', category: 'Objeto', value: 'Espelho', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: true }
     ],
     lastRound: null, finalRanking: null
   };
@@ -185,19 +187,55 @@ test('review displays all opponent answers for one category and only advances af
   assert.match(h.app.innerHTML, /Elefante/);
   assert.match(h.app.innerHTML, /Ema/);
   assert.doesNotMatch(h.app.innerHTML, /Escada/);
-  assert.equal((h.app.innerHTML.match(/review-answer-row/g) || []).length, 2, 'all opponent answers from the active category are on screen');
-  const validAmigo = { dataset: { action: 'vote', player: 'player-b', category: 'Animal', valid: 'true' } };
-  await h.app.listeners.click({ target: { closest: () => validAmigo } });
+  assert.match(h.app.innerHTML, /TODOS AVANÇAM JUNTOS AO FIM DO TEMPO/);
+  assert.match(h.app.innerHTML, /Se todos clicarem em AVANÇAR antes do tempo, o próximo tema começa imediatamente/);
+  assert.doesNotMatch(h.app.innerHTML, /data-action="review-next"|data-action="review-prev"|data-action="finish-review"/);
+
+  const toggleVote = { dataset: { action: 'vote', player: 'player-b', category: 'Animal', valid: 'false' } };
+  await h.app.listeners.click({ target: { closest: () => toggleVote } });
+  assert.ok(h.socketCalls.some(call => call.name === 'castVote' && call.payload.category === 'Animal'));
+  assert.equal(h.socketCalls.some(call => call.name === 'changeReviewCategory'), false, 'a player vote never changes the room category');
   assert.match(h.app.innerHTML, /Elefante/);
-  assert.match(h.app.innerHTML, /Ema/);
   assert.doesNotMatch(h.app.innerHTML, /Escada/);
-  const validOutro = { dataset: { action: 'vote', player: 'player-c', category: 'Animal', valid: 'true' } };
-  await h.app.listeners.click({ target: { closest: () => validOutro } });
-  const nextButton = { dataset: { action: 'review-next' }, disabled: false };
-  await h.app.listeners.click({ target: { closest: () => nextButton } });
+
+  const nextDeadline = firstDeadline + 12000;
+  const nextState = structuredClone(state);
+  nextState.reviewCategoryIndex = 1;
+  nextState.reviewStartedAt = firstDeadline;
+  nextState.reviewEndsAt = nextDeadline;
+  nextState.reviewProgress.currentIndex = 1;
+  nextState.reviewProgress.startedAt = firstDeadline;
+  nextState.reviewProgress.endsAt = nextDeadline;
+  h.trigger('roomState', nextState);
   assert.match(h.app.innerHTML, /Escada/);
   assert.match(h.app.innerHTML, /Espelho/);
   assert.doesNotMatch(h.app.innerHTML, /Elefante/);
+  assert.equal(h.socketCalls.some(call => call.name === 'changeReviewCategory'), false, 'the server broadcast advances all players without a navigation request');
+});
+
+test('a player who has finished voting stays on the shared theme until the common deadline', () => {
+  const now = Date.now();
+  const state = {
+    code: 'AB234', gameId: 'game-review-wait', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 50, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Julia', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2 },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2 }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Nome', 'Animal'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'B', roundEndsAt: null, answerSyncGraceUntil: 0,
+    reviewCategoryIndex: 0, reviewStartedAt: now - 3000, reviewEndsAt: now + 9000, reviewDuration: 12, reviewCategoryDuration: 12,
+    reviewProgress: { categories: ['Nome', 'Animal'], currentIndex: 0, duration: 12, startedAt: now - 3000, endsAt: now + 9000, completed: false },
+    chat: [],
+    answerCards: [{ playerId: 'player-b', playerName: 'Bia', avatar: 'cat.png', category: 'Nome', value: 'Bruna', structuralValid: true, validVotes: 1, invalidVotes: 0, myVote: true }],
+    lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /Julia/);
+  assert.match(h.app.innerHTML, /Bruna/);
+  assert.match(h.app.innerHTML, /Se todos clicarem em AVANÇAR antes do tempo, o próximo tema começa imediatamente/);
+  assert.doesNotMatch(h.app.innerHTML, /AVALIAÇÃO CONCLUÍDA|AGUARDANDO OS OUTROS JOGADORES AVALIAREM/);
+  assert.equal(state.reviewCategoryIndex, 0, 'being ready does not move the player to another theme');
 });
 
 test('a new game clears previous round drafts even when the round number resets to one', () => {
@@ -228,8 +266,8 @@ test('STOP announcement appears with the name of the player who ended the round'
     code: 'AB234', gameId: 'game-stop', phase: 'review', hostId: 'player-a', isHost: true,
     connectedPlayers: 2, maxPlayers: 6, me: { id: 'player-a', name: 'Eu', avatar: 'bird.png' },
     players: [
-      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2, reviewDone: false },
-      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false }
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2 },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2 }
     ],
     settings: { rounds: 1, duration: 60, categories: ['Animal'], maxPlayers: 6, includeRareLetters: false, compoundWords: true, noRepeatWords: true },
     round: 1, letter: 'B', roundEndsAt: null, answerSyncGraceUntil: 0,
@@ -272,4 +310,61 @@ test('public room browser loads rooms and joins by room identifier without a typ
   assert.equal(joinCall.payload.roomId, 'room-public-id');
   assert.equal(joinCall.payload.name, 'Jogador LAN');
   assert.equal(Object.hasOwn(joinCall.payload, 'code'), false);
+});
+
+test('the shared review deadline locks voting until the server broadcasts the next theme', () => {
+  const now = Date.now();
+  const state = {
+    code: 'AB234', gameId: 'game-review-timeout', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 4, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2 },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2 }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Animal', 'Objeto'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'B', roundEndsAt: null, answerSyncGraceUntil: 0,
+    reviewCategoryIndex: 0, reviewStartedAt: now - 13000, reviewEndsAt: now - 1000, reviewDuration: 12, reviewCategoryDuration: 12,
+    reviewProgress: { categories: ['Animal', 'Objeto'], currentIndex: 0, duration: 12, startedAt: now - 13000, endsAt: now - 1000, completed: false },
+    chat: [],
+    answerCards: [{ playerId: 'player-b', playerName: 'Bia', avatar: 'cat.png', category: 'Animal', value: 'Baleia', structuralValid: true, validVotes: 1, invalidVotes: 0, myVote: true }],
+    lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /AGUARDANDO O PRÓXIMO TEMA/);
+  assert.match(h.app.innerHTML, /data-action="vote"[^>]*disabled/);
+  assert.doesNotMatch(h.app.innerHTML, /data-action="review-next"|data-action="review-prev"/);
+});
+
+
+test('review exposes a shared AVANÇAR action and keeps the player waiting after clicking it', async () => {
+  const now = Date.now();
+  const state = {
+    code: 'AB234', gameId: 'game-ready', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 4, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Julia', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2 },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2 }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Nome', 'Animal'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'B', roundEndsAt: null, answerSyncGraceUntil: 0,
+    reviewCategoryIndex: 0, reviewStartedAt: now - 2000, reviewEndsAt: now + 8000, reviewDuration: 10, reviewCategoryDuration: 10,
+    reviewProgress: { categories: ['Nome', 'Animal'], currentIndex: 0, duration: 10, startedAt: now - 2000, endsAt: now + 8000, readyPlayerIds: [], completed: false },
+    reviewReadyPlayerIds: [], chat: [],
+    answerCards: [{ playerId: 'player-b', playerName: 'Bia', avatar: 'cat.png', category: 'Nome', value: 'Bruna', structuralValid: true, validVotes: 1, invalidVotes: 0, myVote: true }],
+    lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /data-action="advance-review"/);
+  const button = { dataset: { action: 'advance-review' }, disabled: false };
+  button.closest = () => button;
+  await h.app.listeners.click({ target: { closest: () => button } });
+  assert.ok(h.socketCalls.some(call => call.name === 'advanceReview'));
+});
+
+test('new round renders a letter reveal overlay', () => {
+  const state = { code: 'AB234', gameId: 'game-round-reveal', phase: 'playing', hostId: 'player-a', isHost: true, connectedPlayers: 2, maxPlayers: 4, me: { id: 'player-a' }, players: [{ id: 'player-a', name: 'Julia', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 0 }], settings: { rounds: 1, duration: 60, categories: ['Nome', 'Animal'], includeRareLetters: false, compoundWords: true, noRepeatWords: true }, round: 1, letter: 'M', roundEndsAt: Date.now() + 60000, answerSyncGraceUntil: 0, reviewEndsAt: null, reviewDuration: 10, reviewCategoryDuration: 10, reviewProgress: null, chat: [], answerCards: [], lastRound: null, finalRanking: null };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /round-letter-reveal-overlay/);
+  assert.match(h.app.innerHTML, /round-reveal-wheel/);
+  assert.match(h.app.innerHTML, />M</);
 });

@@ -48,20 +48,21 @@ test('answer input is saved in batches and preserves spaces while typing', () =>
   assert.match(server, /socket\.to\(room\.code\)\.emit\('playerProgress'/);
 });
 
-test('review is category-by-category and sends small vote/chat progress events', () => {
+test('review shows one shared category at a time and the server broadcasts vote changes', () => {
   assert.match(client, /function reviewCategories\(\)/);
   assert.match(client, /reviewCategoryIndex/);
-  assert.match(client, /class=\"review-answer-row/);
-  assert.match(client, /data-action="review-next"/);
+  assert.match(client, /class="review-answer-row/);
+  assert.doesNotMatch(client, /data-action="review-next"|data-action="review-prev"/);
+  assert.match(client, /TODOS AVANÇAM JUNTOS AO FIM DO TEMPO/);
   assert.match(server, /io\.to\(room\.code\)\.emit\('voteUpdate'/);
-  assert.match(server, /io\.to\(room\.code\)\.emit\('reviewProgress'/);
+  assert.match(server, /broadcastRoom\(room\)/);
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.3.2 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.3\.2"/);
-  assert.match(html, /client\.js\?v=1\.3\.2/);
-  assert.match(html, /style\.css\?v=1\.3\.2/);
+test('page uses version 1.5.0 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.5\.0"/);
+  assert.match(html, /client\.js\?v=1\.5\.0/);
+  assert.match(html, /style\.css\?v=1\.5\.0/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -75,12 +76,11 @@ test('server only allows STOP after the player filled every category', () => {
   assert.match(server, /Complete todas as categorias antes de apertar STOP/);
 });
 
-test('review is category-by-category and finish requires all opponent answers to be voted', () => {
+test('shared review advances by timer even if some participants finish voting early', () => {
   assert.match(client, /function reviewCategories\(\)/);
-  assert.match(client, /Todos.*respostas desta categoria|todas as respostas desta categoria/i);
-  assert.match(client, /categoryIsFullyVoted/);
-  assert.match(server, /missingVotes/);
-  assert.match(server, /typeof vote !== 'boolean'/);
+  assert.match(client, /Se todos clicarem em AVANÇAR antes do tempo, o próximo tema começa imediatamente/);
+  assert.match(server, /categoryIsCurrentForReview/);
+  assert.match(server, /Os temas avançam automaticamente para todos quando o tempo termina/);
 });
 
 test('client disables STOP until every category has a non-empty answer', () => {
@@ -104,7 +104,7 @@ test('interface patch fixes gear, player sidebar, results overflow and vote pres
 });
 
 
-test('version 1.3.2 retains the nine supplied PNG avatars and matching server whitelist', async () => {
+test('version 1.5.0 retains the nine supplied PNG avatars and matching server whitelist', async () => {
   assert.match(client, /const AVATAR_LIST = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(server, /const AVATARS = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(client, /function renderAvatarImage\(avatar, alt = ''\)/);
@@ -126,7 +126,9 @@ test('chat footer is constrained to its column and scene transitions respect red
   assert.match(css, /\.stopots-right-col \.chat-input \{[\s\S]*?min-width: 0/);
   assert.match(css, /\.room-wrap\.scene-enter \.stopots-center-col/);
   assert.match(css, /prefers-reduced-motion: reduce/);
-  assert.match(html, /v=1\.3\.2/);
+  assert.match(css, /\.stopots-chat-footer \{[\s\S]*?flex: 0 0 auto/);
+  assert.match(css, /\.round-reveal-wheel-face/);
+  assert.match(html, /v=1\.5\.0/);
 });
 
 
@@ -164,9 +166,46 @@ test('Windows launcher waits for the local health endpoint before opening the ga
   assert.match(launcher, /node_modules\\express\\package\.json/);
   assert.match(launcher, /process\.versions\.node/);
   assert.match(launcher, /Invoke-RestMethod 'http:\/\/127\.0\.0\.1:%PORT%\/health'/);
-  assert.match(launcher, /r\.version -eq '1\.3\.2'/);
+  assert.match(launcher, /r\.version -eq '1\.5\.0'/);
   assert.match(launcher, /instancia antiga do StoopON!/);
   assert.match(launcher, /start \"\" \"http:\/\/127\.0\.0\.1:%PORT%\"/);
 });
 
 
+
+
+test('review timer is shared by the whole room and advances every participant at the same deadline', async () => {
+  const timerModule = await readFile(new URL('../lib/review-timer.js', import.meta.url), 'utf8');
+  assert.match(server, /room\.reviewProgress = createSharedReviewProgress\(room\.settings\.categories, room\.reviewCategoryDuration\)/);
+  assert.match(server, /function scheduleSharedReviewTimer\(room\)/);
+  assert.match(server, /function advanceSharedReviewCategory\(room, expectedIndex, expectedEndsAt\)/);
+  assert.match(server, /room\.reviewProgress\.currentIndex !== expectedIndex/);
+  assert.match(server, /room\.settings\.categories\[room\.reviewProgress\.currentIndex\]/);
+  assert.match(server, /reviewCategoryIndex: room\.phase === 'review' \? sharedReviewProgress\?\.currentIndex/);
+  assert.match(server, /reviewEndsAt: room\.phase === 'review' \? sharedReviewProgress\?\.endsAt/);
+  assert.match(server, /serverTime: Date\.now\(\)/);
+  assert.match(server, /expireSharedReviewCategoryIfNeeded\(room\)/);
+  assert.match(server, /Todos avançaram para a próxima categoria/);
+  assert.match(server, /socket\.on\('changeReviewCategory'[\s\S]*?callback\(\{ ok: false/);
+  assert.match(server, /socket\.on\('finishReview'[\s\S]*?callback\(\{ ok: false/);
+  assert.doesNotMatch(server, /reviewPlayers|reviewDone|startReviewCategoryTimer|expireReviewCategoryForPlayer/);
+  assert.match(client, /state\.reviewCategoryIndex/);
+  assert.match(client, /state\.reviewEndsAt/);
+  assert.match(client, /serverClockOffsetMs = Number\(nextState\.serverTime\) - Date\.now\(\)/);
+  assert.match(client, /const synchronizedNow = Date\.now\(\) \+ serverClockOffsetMs/);
+  assert.match(client, /TODOS AVANÇAM JUNTOS AO FIM DO TEMPO/);
+  assert.match(client, /Se todos clicarem em AVANÇAR antes do tempo, o próximo tema começa imediatamente/);
+  assert.doesNotMatch(client, /reviewTimerState|reviewDone|review-next|review-prev|finish-review|changeReviewCategory|finishReview/);
+  assert.match(timerModule, /Shared review timer/);
+  assert.match(timerModule, /function createSharedReviewProgress/);
+  assert.match(timerModule, /function advanceSharedReviewProgress/);
+  assert.match(timerModule, /status: 'waiting'/);
+  assert.match(timerModule, /status: 'advanced'/);
+  assert.match(timerModule, /REVIEW_CATEGORY_MIN_SECONDS = 10/);
+  assert.match(timerModule, /REVIEW_CATEGORY_MAX_SECONDS = 30/);
+  assert.match(server, /socket\.on\('advanceReview'/);
+  assert.match(server, /playerHasReviewedCurrentCategory/);
+  assert.match(client, /data-action="advance-review"/);
+  assert.match(client, /hasVotedCurrentTheme/);
+  assert.match(client, /round-letter-reveal-overlay/);
+});

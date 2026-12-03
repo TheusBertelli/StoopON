@@ -70,12 +70,14 @@
   let answerSyncInFlight = null;
   let answerDraftVersion = 0;
   let answerSyncedVersion = 0;
-  let reviewCategoryIndex = 0;
-  let reviewCategoryKey = null;
   let voteInFlight = false;
+  let serverClockOffsetMs = 0;
   let stopAnnouncementActive = false;
   let stopAnnouncementKey = null;
   let stopAnnouncementTimer = null;
+  let roundRevealActive = false;
+  let roundRevealKey = null;
+  let roundRevealTimer = null;
   let lastRenderedScene = 'home';
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -194,6 +196,16 @@
     }
     if (nextState.phase === 'playing') {
       const key = `${nextState.code}:${nextState.gameId || 'default'}:${nextState.round}`;
+      if (key !== roundRevealKey) {
+        roundRevealKey = key;
+        roundRevealActive = true;
+        if (roundRevealTimer) clearTimeout(roundRevealTimer);
+        roundRevealTimer = setTimeout(() => {
+          roundRevealActive = false;
+          app.querySelector?.('.round-letter-reveal-overlay')?.classList?.add('is-leaving');
+          setTimeout(() => app.querySelector?.('.round-letter-reveal-overlay')?.remove?.(), 300);
+        }, 2800);
+      }
       if (answerDraftRoundKey !== key) {
         const me = nextState.players?.find(player => player.id === nextState.me?.id);
         answerDrafts = { ...(me?.answers || {}) };
@@ -208,12 +220,7 @@
       }
     }
     if (nextState.phase === 'review') {
-      const key = `${nextState.code}:${nextState.gameId || 'default'}:${nextState.round}`;
-      if (reviewCategoryKey !== key) {
-        reviewCategoryKey = key;
-        reviewCategoryIndex = 0;
-        if (prevPhase === 'playing') playTone(440, 0.14, 'sawtooth', 0.05);
-      }
+      if (prevPhase === 'playing') playTone(440, 0.14, 'sawtooth', 0.05);
     } else {
       voteInFlight = false;
     }
@@ -283,26 +290,10 @@
     }));
   }
 
-  function currentReviewCategory() {
-    const groups = reviewCategories();
-    return groups[Math.min(reviewCategoryIndex, Math.max(0, groups.length - 1))] || null;
-  }
-
   function isCardApproved(card) {
     if (card.myVote === true) return true;
     if (card.myVote === false) return false;
     return card.structuralValid !== false;
-  }
-
-  function categoryIsFullyVoted(group) {
-    if (!group) return true;
-    return group.cards.every(card =>
-      card.myVote === true || card.myVote === false || typeof card.structuralValid === 'boolean' || !String(card.value || '').trim()
-    );
-  }
-
-  function allReviewCategoriesVoted() {
-    return reviewCategories().every(categoryIsFullyVoted);
   }
 
   function readSavedSession() {
@@ -540,7 +531,6 @@
         <div class="player-detail">${connected ? `${player.score} pts · ${player.filledCount || 0} respostas` : 'Desconectado · vaga reservada'}</div>
       </div>
       ${player.isHost ? `<span class="host-crown stopots-crown-badge" title="ANFITRIÃO">${uiIcon('crown', 17)}</span>` : ''}
-      ${state?.phase === 'review' && player.reviewDone ? `<span class="review-done-badge" title="Avaliação concluída">✓</span>` : ''}
     </div>`;
   }
 
@@ -876,27 +866,49 @@
     return true;
   }
 
+  function currentReviewCards() {
+    const groups = reviewCategories();
+    const index = Math.min(Math.max(0, Number(state?.reviewCategoryIndex) || 0), Math.max(0, groups.length - 1));
+    return groups[index]?.cards || [];
+  }
+
+  function hasVotedCurrentTheme() {
+    const cards = currentReviewCards();
+    return cards.every(card => typeof card.myVote === 'boolean');
+  }
+
+  function hasMarkedReviewReady() {
+    return Boolean(state?.me?.id && (state.reviewReadyPlayerIds || state.reviewProgress?.readyPlayerIds || []).includes(state.me.id));
+  }
+
+  function renderRoundLetterReveal() {
+    if (!roundRevealActive || state?.phase !== 'playing') return '';
+    const letters = ['A','B','C','D','E','F','G','H','I','J','L','M'];
+    return `<div class="round-letter-reveal-overlay" role="status" aria-live="polite">
+      <div class="round-letter-reveal-card">
+        <div class="round-reveal-eyebrow">RODADA ${state.round}</div>
+        <div class="round-reveal-wheel" aria-hidden="true">
+          <div class="round-reveal-wheel-face">${letters.map((letter, index) => `<span style="--i:${index}">${letter}</span>`).join('')}</div>
+          <div class="round-reveal-pointer"></div>
+          <div class="round-reveal-center"><strong>${escapeHtml(state.letter || '?')}</strong></div>
+        </div>
+        <h2>A LETRA É</h2>
+        <div class="round-reveal-letter">${escapeHtml(state.letter || '?')}</div>
+      </div>
+    </div>`;
+  }
+
   function renderReview() {
     const groups = reviewCategories();
-    const completedByMe = state.players.find(player => player.id === state.me?.id)?.reviewDone;
     const totalCategories = groups.length;
-    const safeIndex = Math.min(reviewCategoryIndex, Math.max(0, totalCategories - 1));
+    const safeIndex = Math.min(Math.max(0, Number(state.reviewCategoryIndex) || 0), Math.max(0, totalCategories - 1));
     const group = groups[safeIndex];
     const categoryLabel = group?.category || 'Sem respostas';
-
-    if (completedByMe) {
-      return `<div class="review-session-complete stopots-review-done">
-        <div class="review-complete-icon">✓</div>
-        <h2 class="stopots-yellow-title">AVALIAÇÃO CONCLUÍDA!</h2>
-        <p>Você validou todas as categorias. Aguardando os demais jogadores...</p>
-        <span class="ready-note review-ready-note">${state.players.filter(player => player.reviewDone).length}/${state.players.length} participantes já concluíram</span>
-      </div>
-      <div class="stopots-timer-bar">
-        <div class="timer-clock-icon">${uiIcon('clock', 17)}</div>
-        <div class="timer-track-wrap"><div class="timer-striped-fill" id="review-progress"></div></div>
-        <span class="timer-value" id="timer-value">--:--</span>
-      </div>`;
-    }
+    const reviewEndsAt = Number(state.reviewEndsAt || 0);
+    const categoryTimeEnded = reviewEndsAt > 0 && (Date.now() + serverClockOffsetMs) >= reviewEndsAt;
+    const cards = group?.cards || [];
+    const allVoted = hasVotedCurrentTheme();
+    const markedReady = hasMarkedReviewReady();
 
     if (!group) {
       return `<div class="review-session-complete stopots-review-done">
@@ -905,13 +917,11 @@
       </div>`;
     }
 
-    const cards = group.cards;
-
     return `<div class="stopots-review-head">
         <h2 class="stopots-yellow-title">${escapeHtml(categoryLabel)}</h2>
         <p class="stopots-review-subtitle">
           VALIDE AS RESPOSTAS ${safeIndex + 1}/${totalCategories}
-          <span class="sr-only">Veja todas as respostas desta categoria</span>
+          <span class="review-theme-clock-note">· TODOS AVANÇAM JUNTOS AO FIM DO TEMPO</span>
         </p>
       </div>
 
@@ -925,8 +935,8 @@
               data-player="${escapeHtml(card.playerId)}"
               data-category="${escapeHtml(card.category)}"
               data-valid="${approved ? 'false' : 'true'}"
-              ${voteInFlight ? 'disabled' : ''}
-              title="${approved ? 'Clique para marcar como inválida' : 'Clique para marcar como válida'}">
+              ${voteInFlight || categoryTimeEnded ? 'disabled' : ''}
+              title="${categoryTimeEnded ? 'A votação deste tema terminou' : approved ? 'Clique para marcar como inválida' : 'Clique para marcar como válida'}">
               <span class="review-answer-word">${escapeHtml(card.value)}</span>
             </button>
             <div class="stopots-pill-caption">
@@ -936,14 +946,22 @@
         }).join('') : '<div class="review-empty-category">Nenhuma resposta enviada nesta categoria.</div>'}
       </div>
 
-      <div class="stopots-timer-bar">
+      ${categoryTimeEnded ? '<div class="review-expired-note">AGUARDANDO O PRÓXIMO TEMA...</div>' : ''}
+      <div class="review-ready-control ${markedReady ? 'is-ready' : ''}">
+        <button type="button" class="stopots-yellow-hex-btn review-advance-btn" data-action="advance-review" ${categoryTimeEnded || markedReady || !allVoted ? 'disabled' : ''}>
+          <span class="hex-btn-badge">${uiIcon(markedReady ? 'clock' : 'play', 20)}</span>
+          <span class="hex-btn-text">${markedReady ? 'AGUARDANDO OS OUTROS...' : 'AVANÇAR'}</span>
+        </button>
+        <span class="review-advance-hint">${markedReady ? 'Você já terminou. Aguarde os demais jogadores.' : allVoted ? 'Clique quando terminar. A sala avança quando todos estiverem prontos.' : 'Vote em todas as respostas para liberar o avanço.'}</span>
+      </div>
+      <div class="stopots-timer-bar review-category-timer ${categoryTimeEnded ? 'is-expired' : ''}">
         <div class="timer-clock-icon">${uiIcon('clock', 17)}</div>
         <div class="timer-track-wrap">
           <div class="timer-striped-fill" id="review-progress"></div>
         </div>
         <span class="timer-value" id="timer-value">--:--</span>
       </div>
-      <div class="review-ready-note sr-only">${state.players.filter(player => player.reviewDone).length}/${state.players.length} participantes já concluíram</div>`;
+      <div class="review-ready-note">Se todos clicarem em AVANÇAR antes do tempo, o próximo tema começa imediatamente.</div>`;
   }
 
   function renderRoundResults() {
@@ -994,22 +1012,7 @@
     }
 
     if (state.phase === 'review') {
-      const completedByMe = state.players.find(player => player.id === state.me?.id)?.reviewDone;
-      if (completedByMe) {
-        return `<footer class="stopots-bottom-bar stopots-guest-footer">
-          <div class="guest-waiting-hex">${uiIcon('hex', 22)}</div>
-          <div class="guest-waiting-text">AGUARDANDO OS OUTROS JOGADORES AVALIAREM...</div>
-        </footer>`;
-      }
-      const group = currentReviewCategory();
-      const categoryDone = categoryIsFullyVoted(group);
-      return `<footer class="stopots-bottom-bar">
-        ${reviewCategoryIndex > 0 ? `<button type="button" class="stopots-back-cat-btn outline-btn" data-action="review-prev" ${voteInFlight ? 'disabled' : ''}>← Anterior</button>` : ''}
-        <button type="button" class="stopots-yellow-hex-btn" data-action="review-next" ${!categoryDone || voteInFlight ? 'disabled' : ''}>
-          <span class="hex-btn-badge">${uiIcon('check', 21)}</span>
-          <span class="hex-btn-text">AVALIAR</span>
-        </button>
-      </footer>`;
+      return '';
     }
 
     if (state.phase === 'results') {
@@ -1067,6 +1070,7 @@
       <div class="room-grid stopots-3col-grid">${renderPlayerSidebar(false)}${renderCenter()}${renderChat()}</div>
       ${renderGameBottomBar()}
       ${renderStopAnnouncement()}
+      ${renderRoundLetterReveal()}
     </div>`;
     updateTimerDisplay();
   }
@@ -1128,6 +1132,19 @@
     }
   }
 
+  function updateReviewAdvanceControl() {
+    if (state?.phase !== 'review') return;
+    const button = document.querySelector?.('[data-action="advance-review"]');
+    if (!button) return;
+    const allVoted = hasVotedCurrentTheme();
+    const ready = hasMarkedReviewReady();
+    const ended = Number(state.reviewEndsAt || 0) > 0 && (Date.now() + serverClockOffsetMs) >= Number(state.reviewEndsAt);
+    button.disabled = ended || ready || !allVoted;
+    button.querySelector('.hex-btn-text')?.replaceChildren(document.createTextNode(ready ? 'AGUARDANDO OS OUTROS...' : 'AVANÇAR'));
+    const hint = document.querySelector?.('.review-advance-hint');
+    if (hint) hint.textContent = ready ? 'Você já terminou. Aguarde os demais jogadores.' : allVoted ? 'Clique quando terminar. A sala avança quando todos estiverem prontos.' : 'Vote em todas as respostas para liberar o avanço.';
+  }
+
   function scrollChatToBottom() {
     const list = document.getElementById('chat-list');
     if (list) list.scrollTop = list.scrollHeight;
@@ -1137,10 +1154,19 @@
     const value = document.getElementById('timer-value');
     const progress = document.getElementById(state?.phase === 'review' ? 'review-progress' : 'round-progress');
     if (!state) return;
-    const end = state.phase === 'review' ? state.reviewEndsAt : state.roundEndsAt;
-    if (!end) return;
-    const total = state.phase === 'review' ? (state.reviewDuration || 60) : state.settings.duration;
-    const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    const end = state.phase === 'review'
+      ? state.reviewEndsAt
+      : state.roundEndsAt;
+    const total = state.phase === 'review'
+      ? (state.reviewCategoryDuration || state.reviewDuration || 12)
+      : state.settings.duration;
+    if (!end) {
+      if (value) value.textContent = '--:--';
+      if (progress) progress.style.width = '0%';
+      return;
+    }
+    const synchronizedNow = Date.now() + serverClockOffsetMs;
+    const remaining = Math.max(0, Math.ceil((end - synchronizedNow) / 1000));
     if (value) value.textContent = formatTime(remaining);
     if (progress) progress.style.width = `${Math.max(0, Math.min(100, remaining / total * 100))}%`;
   }
@@ -1183,6 +1209,9 @@
   });
   socket.on('roomState', nextState => {
     if (activeCode && nextState.code !== activeCode) return;
+    if (Number.isFinite(Number(nextState.serverTime))) {
+      serverClockOffsetMs = Number(nextState.serverTime) - Date.now();
+    }
     activeCode = nextState.code;
     preparePhaseState(nextState);
     state = nextState;
@@ -1212,15 +1241,6 @@
         render();
       }
     }
-  });
-
-  socket.on('reviewProgress', update => {
-    if (!state || update.code !== state.code) return;
-    const player = state.players.find(item => item.id === update.playerId);
-    if (player) player.reviewDone = update.reviewDone;
-    const done = state.players.filter(item => item.reviewDone).length;
-    const note = document.querySelector?.('.review-ready-note');
-    if (note) note.textContent = `${done}/${state.players.length} participantes já concluíram`;
   });
 
   socket.on('newChatMessage', message => {
@@ -1328,26 +1348,6 @@
     return result;
   }
 
-  async function ensureCategoryVotesRecorded(group) {
-    if (!group || !group.cards.length) return true;
-    for (const card of group.cards) {
-      if (card.myVote !== true && card.myVote !== false) {
-        const defaultVote = card.structuralValid !== false;
-        const res = await emitAck('castVote', {
-          code: state.code,
-          playerId: card.playerId,
-          category: card.category,
-          valid: defaultVote
-        });
-        if (!res.ok) {
-          showError(res);
-          return false;
-        }
-        card.myVote = defaultVote;
-      }
-    }
-    return true;
-  }
 
   app.addEventListener('click', async event => {
     const button = event.target.closest('[data-action]');
@@ -1511,41 +1511,22 @@
       }
       return;
     }
-    if (action === 'review-next') {
-      if (voteInFlight) return;
-      const group = currentReviewCategory();
-      if (!categoryIsFullyVoted(group)) return showToast('Vote em todas as respostas desta categoria antes de avançar.');
-      voteInFlight = true;
-      const synced = await ensureCategoryVotesRecorded(group);
-      voteInFlight = false;
-      if (!synced) return;
-
-      playTone(580, 0.06);
-      if (reviewCategoryIndex >= reviewCategories().length - 1) {
-        for (const grp of reviewCategories()) {
-          await ensureCategoryVotesRecorded(grp);
-        }
-        const result = await emitAck('finishReview', { code: state.code });
+    if (action === 'advance-review') {
+      if (hasMarkedReviewReady()) return;
+      if (!hasVotedCurrentTheme()) return showToast('Vote em todas as respostas antes de avançar.');
+      button.disabled = true;
+      const result = await emitAck('advanceReview', { code: state.code });
+      if (!result.ok) {
         showError(result);
+        button.disabled = false;
         return;
       }
-      reviewCategoryIndex += 1;
-      render();
-      return;
-    }
-    if (action === 'review-prev') {
-      if (voteInFlight) return;
-      reviewCategoryIndex = Math.max(0, reviewCategoryIndex - 1);
-      render();
-      return;
-    }
-    if (action === 'finish-review') {
-      if (!allReviewCategoriesVoted()) return showToast('Conclua a votação de todas as categorias antes de finalizar.');
-      for (const grp of reviewCategories()) {
-        await ensureCategoryVotesRecorded(grp);
+      if (result.waiting) {
+        state.reviewReadyPlayerIds = [...new Set([...(state.reviewReadyPlayerIds || []), state.me?.id])];
+        render();
+        playTone(520, 0.06, 'sine', 0.03);
       }
-      const result = await emitAck('finishReview', { code: state.code });
-      showError(result);
+      updateReviewAdvanceControl();
       return;
     }
     if (action === 'continue-game') {

@@ -15,7 +15,7 @@ Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. O
 - Sorteio de letras sem repetição até esgotar o alfabeto configurado.
 - Respostas simultâneas com salvamento em lote após pequenas pausas de digitação.
 - Encerramento da rodada pelo primeiro jogador que completar todas as categorias e apertar STOP!, ou pelo cronômetro. O servidor valida o preenchimento completo.
-- Conferência por categoria, votação de respostas, validação automática e pontuação.
+- Conferência sincronizada por categoria: cada tema tem um cronômetro único compartilhado e todos avançam juntos, além de votação de respostas, validação automática e pontuação.
 - Resultado por rodada, ranking final, revanche e chat em tempo real.
 - Interface responsiva para desktop e celular, com animações que respeitam a preferência do sistema por movimento reduzido.
 
@@ -63,7 +63,7 @@ npm run check
 
 O servidor verifica se a resposta não está vazia, se começa com a letra sorteada e se não repete a mesma palavra em duas categorias do mesmo jogador quando essa regra está ativada. A validade semântica (por exemplo, se uma palavra realmente é um animal ou uma cidade) depende da votação dos participantes, pois não há integração com dicionário externo.
 
-Na conferência, cada pessoa vê uma categoria por vez, com as respostas preenchidas pelos outros jogadores. Cada resposta precisa receber um voto válido ou inválido antes de avançar. Jogadores não votam nas próprias respostas. Uma resposta é reprovada quando recebe mais votos de inválida do que de válida; empate ou ausência de votos mantém a resposta, desde que passe nas regras automáticas.
+Na conferência, todos os jogadores veem exatamente a mesma categoria ao mesmo tempo. Cada tema possui um cronômetro único da sala, controlado pelo servidor (tempo ajustado à quantidade de participantes, com mínimo de 10 e máximo de 30 segundos; o jogador pode clicar em AVANÇAR depois de votar em todas as respostas, e a sala avança imediatamente quando todos estiverem prontos). Os jogadores podem validar ou invalidar as respostas durante esse intervalo; quem terminar antes aguarda, sem voltar manualmente; quem terminar pode marcar AVANÇAR e aguardar os demais Quando o tempo termina, o servidor troca a categoria para todos simultaneamente e inicia o mesmo intervalo para o próximo tema. Após o tempo do último tema, a conferência termina e os resultados são calculados para todos. Votos tardios ou referentes a outra categoria são recusados. Jogadores não votam nas próprias respostas. Uma resposta é reprovada quando recebe mais votos de inválida do que de válida; empate ou ausência de votos mantém a resposta, desde que passe nas regras automáticas.
 
 ## Limitações atuais
 
@@ -83,6 +83,8 @@ stoop-online-local-main/
 │   ├── style.css
 │   └── client.js
 ├── server.js
+├── lib/
+│   └── review-timer.js
 ├── tests/
 ├── package.json
 ├── iniciar-windows.bat
