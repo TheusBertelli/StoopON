@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#17113e" />
+  <meta name="description" content="Stop! Online — jogue Stop ou Adedonha com seus amigos pela rede local ou pela internet." />
+  <title>Stop! Online — Adedonha multiplayer</title>
+  <link rel="icon" type="image/svg+xml" href="/pt/assets/logo-stop.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900;1000&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css?v=1.7.0" />
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <main id="app" class="app-root">
+    <div class="loading-state"><div class="loader"></div><span>Preparando a sala...</span></div>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/client.js?v=1.7.0" defer></script>
+</body>
+</html>

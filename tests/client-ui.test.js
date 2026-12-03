@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+const clientSource = await readFile(new URL('../public/client.js', import.meta.url), 'utf8');
+
+function createClientHarness(initialRoomState = null) {
+  const socketHandlers = {};
+  const timers = new Map();
+  let timerId = 0;
+  const socketCalls = [];
+  const app = {
+    innerHTML: '', listeners: {},
+    addEventListener(name, handler) { this.listeners[name] = handler; },
+    contains() { return false; },
+    querySelectorAll() { return []; }
+  };
+  const toast = { textContent: '', classList: { add() {}, remove() {}, toggle() {} } };
+  const document = {
+    activeElement: null,
+    getElementById(id) { return id === 'app' ? app : id === 'toast' ? toast : null; }
+  };
+  const socket = {
+    id: 'player-a', connected: true,
+    on(name, handler) { (socketHandlers[name] ||= []).push(handler); },
+    timeout() { return this; },
+    emit(name, payload, callback) {
+      socketCalls.push({ name, payload });
+      if (name === 'syncAnswers') callback(null, { ok: true, filledCount: Object.values(payload.answers).filter(v => String(v).trim()).length });
+      else if (name === 'castVote') {
+        callback(null, { ok: true });
+        for (const handler of socketHandlers.voteUpdate || []) handler({
+          code: payload.code, playerId: payload.playerId, category: payload.category,
+          voterId: 'player-a', valid: payload.valid,
+          validVotes: payload.valid ? 1 : 0, invalidVotes: payload.valid ? 0 : 1
+        });
+      } else callback?.(null, { ok: true, code: 'AB234', token: 'session-token' });
+    }
+  };
+  const context = {
+    io: () => socket,
+    document,
+    window: { location: { origin: 'http://localhost:3000' } },
+    navigator: { clipboard: { writeText: async () => {} } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    setInterval: () => 1,
+    console, Date, Math, Map, Promise, JSON, String, Number, Boolean, Array, Object
+  };
+  vm.runInNewContext(clientSource, context);
+  const trigger = (name, payload) => (socketHandlers[name] || []).forEach(handler => handler(structuredClone(payload)));
+  if (initialRoomState) trigger('roomState', initialRoomState);
+  return { app, socketCalls, timers, trigger };
+}
+
+test('lobby renders host settings, saves categories and starts the round', async () => {
+  let roomState = {
+    code: 'AB234', phase: 'lobby', hostId: 'player-a', isHost: true,
+    hostConnected: true, connectedPlayers: 2, maxPlayers: 50,
+    me: { id: 'player-a', name: 'Host', avatar: '🦊' },
+    players: [
+      { id: 'player-a', name: 'Host', avatar: '🦊', score: 0, isHost: true, connected: true, filledCount: 0 },
+      { id: 'friend-1', name: 'Amigo', avatar: '🐼', score: 0, isHost: false, connected: true, filledCount: 0 }
+    ],
+    settings: {
+      rounds: 5, duration: 90,
+      categories: ['Nome', 'Animal', 'Cidade', 'Objeto', 'Comida', 'Cor'],
+      includeRareLetters: false, compoundWords: true, noRepeatWords: true
+    },
+    round: 0, letter: null, roundEndsAt: null, reviewEndsAt: null,
+    chat: [], answerCards: [], lastRound: null, finalRanking: null
+  };
+  const socketHandlers = {};
+  const app = {
+    innerHTML: '', listeners: {}, addEventListener(name, handler) { this.listeners[name] = handler; },
+    contains() { return false; }, querySelectorAll() { return []; }
+  };
+  const toast = { textContent: '', classList: { add() {}, remove() {}, toggle() {} } };
+  const inputs = { 'new-category-input': { value: 'Esporte' } };
+  const document = { activeElement: null, getElementById(id) { return id === 'app' ? app : id === 'toast' ? toast : inputs[id] || null; } };
+  const triggerRoomState = () => (socketHandlers.roomState || []).forEach(handler => handler(structuredClone(roomState)));
+  const socket = {
+    id: 'player-a', connected: true,
+    on(name, handler) { (socketHandlers[name] ||= []).push(handler); }, timeout() { return this; },
+    emit(name, payload, callback) {
+      if (name === 'updateSettings') {
+        roomState.settings = structuredClone(payload.settings);
+        callback(null, { ok: true }); triggerRoomState();
+      } else if (name === 'startGame') {
+        roomState = { ...roomState, phase: 'playing', round: 1, letter: 'J', roundEndsAt: Date.now() + 90000 };
+        callback(null, { ok: true }); triggerRoomState();
+      } else callback?.(null, { ok: true, code: 'AB234', token: 'session-token' });
+    }
+  };
+  const context = {
+    io: () => socket, document, window: { location: { origin: 'http://localhost:3000' } },
+    navigator: { clipboard: { writeText: async () => {} } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
+    console, Date, Math, Map, Promise, JSON, String, Number, Boolean, Array, Object
+  };
+  vm.runInNewContext(clientSource, context);
+  triggerRoomState();
+  assert.match(app.innerHTML, /COMEÇAR PARTIDA/);
+  assert.match(app.innerHTML, /host-settings-panel/);
+  assert.match(app.innerHTML, /data-setting="rounds"/);
+  assert.match(app.innerHTML, /data-setting="duration"/);
+  assert.match(app.innerHTML, /ANFITRIÃO/);
+  const roundsControl = { dataset: { setting: 'rounds' }, type: 'select-one', value: '8' };
+  app.listeners.change({ target: { closest: () => roundsControl } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(roomState.settings.rounds, 8, 'host can change the number of rounds');
+  await app.listeners.submit({ target: { id: 'category-form' }, preventDefault() {} });
+  assert.ok(roomState.settings.categories.includes('Esporte'), 'host can add a custom category');
+  const startButton = { disabled: false, textContent: '▶ COMEÇAR PARTIDA', dataset: { action: 'start-game' } };
+  app.querySelectorAll = () => [startButton];
+  await app.listeners.click({ target: { closest: () => startButton } });
+  assert.equal(roomState.phase, 'playing');
+  assert.match(app.innerHTML, /Preencha tudo e aperte STOP/);
+});
+
+test('typing preserves spaces and syncs a batch instead of sending each key separately', async () => {
+  const state = {
+    code: 'AB234', phase: 'playing', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 50, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: '🦊', score: 0, isHost: true, connected: true, filledCount: 0, answers: {} },
+      { id: 'player-b', name: 'Amigo', avatar: '🐼', score: 0, isHost: false, connected: true, filledCount: 0, answers: {} }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Nome', 'Animal'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'N', roundEndsAt: Date.now() + 60000, answerSyncGraceUntil: 0,
+    reviewEndsAt: null, reviewDuration: 60, chat: [], answerCards: [], lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(state);
+  const nameInput = { id: 'answer-Nome', value: '  Nando  ', dataset: { answerCategory: 'Nome' } };
+  nameInput.closest = () => nameInput;
+  const animalInput = { id: 'answer-Animal', value: '  Narval ', dataset: { answerCategory: 'Animal' } };
+  animalInput.closest = () => animalInput;
+  h.app.listeners.input({ target: nameInput });
+  h.app.listeners.input({ target: animalInput });
+  assert.equal(h.socketCalls.filter(call => call.name === 'syncAnswers').length, 0, 'keystrokes stay local during the debounce window');
+  const pendingTimers = [...h.timers.entries()];
+  pendingTimers.forEach(([id, fn]) => { h.timers.delete(id); fn(); });
+  await new Promise(resolve => setImmediate(resolve));
+  const batches = h.socketCalls.filter(call => call.name === 'syncAnswers');
+  assert.equal(batches.length, 1, 'both fields are sent as one batch');
+  assert.equal(batches[0].payload.answers.Nome, '  Nando  ', 'leading and trailing spaces are preserved during typing');
+  assert.equal(batches[0].payload.answers.Animal, '  Narval ');
+});
+
+test('review displays all opponent answers for one category and only advances after the whole category is voted', async () => {
+  const state = {
+    code: 'AB234', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 50, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: '🦊', score: 0, isHost: true, connected: true, filledCount: 2, reviewDone: false },
+      { id: 'player-b', name: 'Amigo', avatar: '🐼', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false },
+      { id: 'player-c', name: 'Outro', avatar: '🐸', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Animal', 'Objeto'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'E', roundEndsAt: null, answerSyncGraceUntil: 0,
+    reviewEndsAt: Date.now() + 60000, reviewDuration: 60, chat: [],
+    answerCards: [
+      { playerId: 'player-a', playerName: 'Eu', avatar: '🦊', category: 'Animal', value: 'Emu', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
+      { playerId: 'player-b', playerName: 'Amigo', avatar: '🐼', category: 'Animal', value: 'Elefante', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
+      { playerId: 'player-c', playerName: 'Outro', avatar: '🐸', category: 'Animal', value: 'Ema', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
+      { playerId: 'player-b', playerName: 'Amigo', avatar: '🐼', category: 'Objeto', value: 'Escada', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null },
+      { playerId: 'player-c', playerName: 'Outro', avatar: '🐸', category: 'Objeto', value: 'Espelho', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null }
+    ],
+    lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /Elefante/);
+  assert.match(h.app.innerHTML, /Ema/);
+  assert.doesNotMatch(h.app.innerHTML, /Escada/);
+  assert.equal((h.app.innerHTML.match(/review-answer-row/g) || []).length, 2, 'all opponent answers from the active category are on screen');
+  const validAmigo = { dataset: { action: 'vote', player: 'player-b', category: 'Animal', valid: 'true' } };
+  await h.app.listeners.click({ target: { closest: () => validAmigo } });
+  assert.match(h.app.innerHTML, /Elefante/);
+  assert.match(h.app.innerHTML, /Ema/);
+  assert.doesNotMatch(h.app.innerHTML, /Escada/);
+  const validOutro = { dataset: { action: 'vote', player: 'player-c', category: 'Animal', valid: 'true' } };
+  await h.app.listeners.click({ target: { closest: () => validOutro } });
+  const nextButton = { dataset: { action: 'review-next' }, disabled: false };
+  await h.app.listeners.click({ target: { closest: () => nextButton } });
+  assert.match(h.app.innerHTML, /Escada/);
+  assert.match(h.app.innerHTML, /Espelho/);
+  assert.doesNotMatch(h.app.innerHTML, /Elefante/);
+});
+
+test('a new game clears previous round drafts even when the round number resets to one', () => {
+  const base = {
+    code: 'AB234', gameId: 'game-old', phase: 'playing', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 50, me: { id: 'player-a' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: '🦊', score: 0, isHost: true, connected: true, filledCount: 1, answers: { Nome: 'Nina' } },
+      { id: 'player-b', name: 'Amigo', avatar: '🐼', score: 0, isHost: false, connected: true, filledCount: 0, answers: {} }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Nome', 'Animal', 'Cidade'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'N', roundEndsAt: Date.now() + 60000, answerSyncGraceUntil: 0,
+    reviewEndsAt: null, reviewDuration: 60, chat: [], answerCards: [], lastRound: null, finalRanking: null
+  };
+  const h = createClientHarness(base);
+  assert.match(h.app.innerHTML, /value="Nina"/);
+  const rematch = structuredClone(base);
+  rematch.gameId = 'game-new';
+  rematch.players[0].answers = {};
+  rematch.letter = 'B';
+  h.trigger('roomState', rematch);
+  assert.doesNotMatch(h.app.innerHTML, /value="Nina"/, 'a new game does not restore answers from the previous game');
+});

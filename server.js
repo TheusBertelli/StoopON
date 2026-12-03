@@ -1,0 +1,871 @@
+import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+import { randomInt, randomUUID } from 'node:crypto';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const app = express();
+const httpServer = http.createServer(app);
+const io = new Server(httpServer, {
+  maxHttpBufferSize: 1e6,
+  pingInterval: 25000,
+  pingTimeout: 20000
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_PLAYERS = 50;
+const MAX_LOBBY_CATEGORIES = 16;
+const MAX_MATCH_CATEGORIES = 12;
+const ROOM_CODE_LENGTH = 5;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEFAULT_CATEGORIES = [
+  'Nome', 'Animal', 'Cidade', 'Objeto', 'Comida', 'Cor',
+  'Profissão', 'Filme ou série', 'Marca', 'Pessoa famosa',
+  'Verbo', 'Palavra em Inglês'
+];
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const RARE_LETTERS = new Set(['K', 'W', 'Y']);
+const DEFAULT_ALLOWED_LETTERS = ALPHABET.filter(letter => !RARE_LETTERS.has(letter));
+const AVATARS = ['🦊', '🐼', '🐸', '🐯', '🐙', '🦄', '🐵', '🐧', '🐨', '🐲', '🦁', '🐹', '🐻', '🐰', '🐱'];
+const rooms = new Map();
+
+app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: 0 }));
+app.use('/pt/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: 0 }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: true,
+  maxAge: 0,
+  setHeaders(res, filePath) {
+    if (/\.(?:html|js|css|svg)$/.test(filePath)) res.setHeader('Cache-Control', 'no-store, max-age=0');
+  }
+}));
+app.get('/health', (_req, res) => res.json({ ok: true, service: 'stop-online', rooms: rooms.size }));
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/socket.io/')) return next();
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+function cleanText(value, max = 32) {
+  return String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
+}
+
+function cleanAnswerValue(value, max = 80) {
+  // Preserve spaces while a player is typing. Trimming here used to erase a
+  // just-entered trailing space on the next room update. Scoring trims later.
+  return String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').slice(0, max);
+}
+
+function normalizeWord(value) {
+  return String(value ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function startsWithLetter(value, letter) {
+  const normalized = String(value ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const first = normalized.match(/[a-z]/i)?.[0]?.toUpperCase();
+  return Boolean(first && first === letter);
+}
+
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function makeCode() {
+  let code;
+  do {
+    code = Array.from({ length: ROOM_CODE_LENGTH }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+  } while (rooms.has(code));
+  return code;
+}
+
+function defaultSettings() {
+  return {
+    rounds: 8,
+    duration: 90,
+    maxPlayers: 10,
+    stopMode: 'padrao',
+    categories: [...DEFAULT_CATEGORIES],
+    allowedLetters: [...DEFAULT_ALLOWED_LETTERS],
+    includeRareLetters: false,
+    compoundWords: true,
+    noRepeatWords: true
+  };
+}
+
+function makeRoom(hostSocket, name, preferredAvatar = null) {
+  const code = makeCode();
+  const player = makePlayer(hostSocket.id, name, true, preferredAvatar);
+  const initialSettings = defaultSettings();
+  const room = {
+    code,
+    gameId: randomUUID(),
+    hostId: hostSocket.id,
+    createdAt: Date.now(),
+    settings: initialSettings,
+    lobbyCategories: [...initialSettings.categories],
+    players: [player],
+    phase: 'lobby',
+    round: 0,
+    letter: null,
+    letterQueue: [],
+    roundEndsAt: null,
+    answerSyncGraceUntil: 0,
+    reviewEndsAt: null,
+    reviewDuration: 60,
+    timer: null,
+    chat: [{ id: randomUUID(), system: true, text: `${name} criou a sala.`, at: Date.now() }],
+    lastRound: null,
+    finalRanking: null,
+    stoppedBy: null
+  };
+  rooms.set(code, room);
+  return room;
+}
+
+function makePlayer(id, name, isHost = false, preferredAvatar = null) {
+  const chosenAvatar = preferredAvatar && AVATARS.includes(preferredAvatar)
+    ? preferredAvatar
+    : AVATARS[randomInt(AVATARS.length)];
+  return {
+    id,
+    name: cleanText(name, 20) || 'Jogador',
+    avatar: chosenAvatar,
+    score: 0,
+    answers: {},
+    reviewDone: false,
+    joinedAt: Date.now(),
+    isHost,
+    sessionToken: randomUUID(),
+    connected: true,
+    disconnectTimer: null
+  };
+}
+
+function getPlayer(room, socketId) {
+  return room?.players.find(player => player.id === socketId);
+}
+
+function addChat(room, text, system = false, player = null, extra = {}) {
+  room.chat.push({
+    id: randomUUID(),
+    text: cleanText(text, 240),
+    system,
+    playerName: player?.name ?? extra.playerName ?? null,
+    avatar: player?.avatar ?? extra.avatar ?? null,
+    isStopAlert: Boolean(extra.isStopAlert),
+    at: Date.now()
+  });
+  if (room.chat.length > 60) room.chat.splice(0, room.chat.length - 60);
+}
+
+function automaticInvalidReason(room, player, category) {
+  const value = String(player.answers[category] ?? '').trim();
+  if (!value) return 'Sem resposta';
+  if (!startsWithLetter(value, room.letter)) return 'Não começa com a letra sorteada';
+  if (!room.settings.compoundWords && /[\s-]/.test(value)) return 'Nomes compostos não são permitidos';
+  if (room.settings.noRepeatWords) {
+    const normalized = normalizeWord(value);
+    const repeatedInOtherCategory = room.settings.categories.some(otherCategory =>
+      otherCategory !== category && normalizeWord(player.answers[otherCategory]) === normalized &&
+      String(player.answers[otherCategory] ?? '').trim()
+    );
+    if (repeatedInOtherCategory) return 'Palavra repetida em outra categoria';
+  }
+  return null;
+}
+
+function roomSnapshot(room, viewerId) {
+  const viewer = getPlayer(room, viewerId);
+  const revealAnswers = ['review', 'results', 'finished'].includes(room.phase);
+  const players = room.players.map(player => ({
+    id: player.id,
+    name: player.name,
+    avatar: player.avatar,
+    score: player.score,
+    isHost: player.id === room.hostId,
+    connected: player.connected !== false,
+    filledCount: Object.values(player.answers).filter(value => String(value).trim()).length,
+    reviewDone: player.reviewDone,
+    answers: revealAnswers || player.id === viewerId ? { ...player.answers } : undefined
+  }));
+
+  let answerCards = [];
+  if (revealAnswers) {
+    answerCards = room.players.flatMap(player => room.settings.categories.map(category => {
+      const value = String(player.answers[category] ?? '').trim();
+      const votes = room.phase === 'results' || room.phase === 'finished'
+        ? (room.lastRound?.votes?.[player.id]?.[category] ?? {})
+        : (room.votes?.[player.id]?.[category] ?? {});
+      return {
+        playerId: player.id,
+        playerName: player.name,
+        avatar: player.avatar,
+        category,
+        value,
+        structuralValid: !automaticInvalidReason(room, player, category),
+        invalidReason: automaticInvalidReason(room, player, category),
+        validVotes: Object.values(votes).filter(Boolean).length,
+        invalidVotes: Object.values(votes).filter(vote => vote === false).length,
+        myVote: votes[viewerId] ?? null
+      };
+    }));
+  }
+
+  const effectiveMaxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
+
+  return {
+    code: room.code,
+    gameId: room.gameId,
+    phase: room.phase,
+    hostId: room.hostId,
+    isHost: Boolean(viewer && viewer.id === room.hostId),
+    hostConnected: Boolean(room.players.find(player => player.id === room.hostId)?.connected),
+    connectedPlayers: room.players.filter(player => player.connected !== false).length,
+    me: viewer ? { id: viewer.id, name: viewer.name, avatar: viewer.avatar } : null,
+    players,
+    settings: {
+      ...room.settings,
+      maxPlayers: effectiveMaxPlayers,
+      categories: [...room.settings.categories],
+      lobbyCategoryCount: (room.lobbyCategories || room.settings.categories).length,
+      allowedLetters: Array.isArray(room.settings.allowedLetters) && room.settings.allowedLetters.length
+        ? [...room.settings.allowedLetters]
+        : [...DEFAULT_ALLOWED_LETTERS]
+    },
+    round: room.round,
+    letter: room.letter,
+    roundEndsAt: room.roundEndsAt,
+    answerSyncGraceUntil: room.answerSyncGraceUntil,
+    reviewEndsAt: room.reviewEndsAt,
+    reviewDuration: room.reviewDuration,
+    chat: room.chat,
+    answerCards,
+    lastRound: room.lastRound,
+    finalRanking: room.finalRanking,
+    stoppedBy: room.stoppedBy,
+    maxPlayers: effectiveMaxPlayers
+  };
+}
+
+function broadcastRoom(room, excludeId = null) {
+  for (const player of room.players) {
+    if (player.id === excludeId) continue;
+    io.to(player.id).emit('roomState', roomSnapshot(room, player.id));
+  }
+}
+
+function clearRoomTimer(room) {
+  if (room.timer) clearTimeout(room.timer);
+  room.timer = null;
+}
+
+function getRoomLetterPool(room) {
+  if (Array.isArray(room.settings.allowedLetters) && room.settings.allowedLetters.length > 0) {
+    const valid = room.settings.allowedLetters.filter(l => ALPHABET.includes(l));
+    if (valid.length > 0) return valid;
+  }
+  return ALPHABET.filter(letter => room.settings.includeRareLetters || !RARE_LETTERS.has(letter));
+}
+
+function drawLetter(room) {
+  if (!room.letterQueue.length) {
+    const letters = getRoomLetterPool(room);
+    room.letterQueue = shuffle(letters);
+  }
+  return room.letterQueue.pop();
+}
+
+function drawMatchCategories(room) {
+  const pool = Array.isArray(room.lobbyCategories) && room.lobbyCategories.length >= 3
+    ? [...room.lobbyCategories]
+    : [...room.settings.categories];
+  room.lobbyCategories = [...pool];
+  if (pool.length > MAX_MATCH_CATEGORIES) {
+    room.settings.categories = shuffle(pool).slice(0, MAX_MATCH_CATEGORIES);
+    addChat(room, `Sorteados ${MAX_MATCH_CATEGORIES} temas entre os ${pool.length} escolhidos pelo anfitrião!`, true);
+  } else {
+    room.settings.categories = [...pool];
+  }
+}
+
+function startRound(room) {
+  clearRoomTimer(room);
+  room.round += 1;
+  room.phase = 'playing';
+  room.letter = drawLetter(room);
+  room.roundEndsAt = Date.now() + room.settings.duration * 1000;
+  room.answerSyncGraceUntil = 0;
+  room.reviewEndsAt = null;
+  room.lastRound = null;
+  room.stoppedBy = null;
+  room.votes = {};
+  for (const player of room.players) {
+    player.answers = {};
+    player.reviewDone = false;
+  }
+  addChat(room, `Rodada ${room.round} começou! A letra é ${room.letter}.`, true);
+  // A half-second grace lets the last debounced input batch reach the server at zero.
+  room.timer = setTimeout(() => endRound(room, 'tempo'), room.settings.duration * 1000 + 500);
+  broadcastRoom(room);
+}
+
+function initializeDefaultReviewVotes(room) {
+  room.votes = {};
+  for (const owner of room.players) {
+    room.votes[owner.id] = {};
+    for (const category of room.settings.categories) {
+      room.votes[owner.id][category] = {};
+      const value = String(owner.answers[category] ?? '').trim();
+      if (!value) continue;
+      const defaultValid = !automaticInvalidReason(room, owner, category);
+      for (const voter of room.players) {
+        if (voter.id === owner.id) continue;
+        room.votes[owner.id][category][voter.id] = defaultValid;
+      }
+    }
+  }
+}
+
+function endRound(room, reason = 'stop', stopperPlayer = null) {
+  if (room.phase !== 'playing') return;
+  clearRoomTimer(room);
+  room.phase = 'review';
+  room.roundEndsAt = null;
+  // On timeout, accept a short network grace for the final debounced answer batch.
+  room.answerSyncGraceUntil = reason === 'tempo' ? Date.now() + 1500 : 0;
+  const connectedCount = Math.max(2, room.players.filter(player => player.connected !== false).length);
+  room.reviewDuration = Math.min(900, Math.max(60, (connectedCount - 1) * room.settings.categories.length * 4));
+  room.reviewEndsAt = Date.now() + room.reviewDuration * 1000;
+  initializeDefaultReviewVotes(room);
+  for (const player of room.players) player.reviewDone = false;
+  if (reason === 'stop' && stopperPlayer) {
+    room.stoppedBy = { id: stopperPlayer.id, name: stopperPlayer.name, avatar: stopperPlayer.avatar };
+    addChat(room, `${stopperPlayer.name} gritou STOP!`, true, stopperPlayer, { isStopAlert: true });
+  } else {
+    room.stoppedBy = null;
+    addChat(room, reason === 'tempo' ? 'O tempo acabou! Hora de conferir as respostas.' : 'STOP! Rodada encerrada. Hora de conferir as respostas.', true);
+  }
+  room.timer = setTimeout(() => finishRound(room), room.reviewDuration * 1000);
+  broadcastRoom(room);
+}
+
+function evaluateRound(room) {
+  const invalidByRule = new Set();
+  for (const player of room.players) {
+    const seen = new Map();
+    for (const category of room.settings.categories) {
+      const value = String(player.answers[category] ?? '').trim();
+      const normalized = normalizeWord(value);
+      if (!normalized || !startsWithLetter(value, room.letter)) {
+        invalidByRule.add(`${player.id}::${category}`);
+        continue;
+      }
+      if (!room.settings.compoundWords && /[\s-]/.test(value)) invalidByRule.add(`${player.id}::${category}`);
+      if (room.settings.noRepeatWords) {
+        if (seen.has(normalized)) {
+          invalidByRule.add(`${player.id}::${category}`);
+          invalidByRule.add(`${player.id}::${seen.get(normalized)}`);
+        } else {
+          seen.set(normalized, category);
+        }
+      }
+    }
+  }
+
+  const results = [];
+  const answerPoints = {};
+  const voteSnapshot = {};
+  for (const player of room.players) {
+    const cells = {};
+    let total = 0;
+    for (const category of room.settings.categories) {
+      const value = String(player.answers[category] ?? '').trim();
+      const key = `${player.id}::${category}`;
+      const normalized = normalizeWord(value);
+      const votes = room.votes?.[player.id]?.[category] ?? {};
+      const invalidVotes = Object.values(votes).filter(vote => vote === false).length;
+      const validVotes = Object.values(votes).filter(Boolean).length;
+      let points = 0;
+      let status = 'blank';
+      if (value) {
+        if (invalidByRule.has(key)) {
+          status = 'invalid';
+        } else if (invalidVotes > validVotes) {
+          status = 'rejected';
+        } else {
+          const matches = room.players.filter(other => normalizeWord(other.answers[category]) === normalized &&
+            !invalidByRule.has(`${other.id}::${category}`) && String(other.answers[category] ?? '').trim() &&
+            !(Object.values(room.votes?.[other.id]?.[category] ?? {}).filter(vote => vote === false).length >
+              Object.values(room.votes?.[other.id]?.[category] ?? {}).filter(Boolean).length));
+          points = matches.length > 1 ? 5 : 10;
+          status = matches.length > 1 ? 'repeated' : 'valid';
+        }
+      }
+      total += points;
+      cells[category] = { value, points, status, validVotes, invalidVotes };
+    }
+    answerPoints[player.id] = cells;
+    player.score += total;
+    results.push({
+      id: player.id,
+      name: player.name,
+      avatar: player.avatar,
+      roundPoints: total,
+      totalScore: player.score,
+      answers: cells
+    });
+  }
+  for (const [playerId, categories] of Object.entries(room.votes ?? {})) {
+    voteSnapshot[playerId] = {};
+    for (const [category, votes] of Object.entries(categories)) voteSnapshot[playerId][category] = { ...votes };
+  }
+  results.sort((a, b) => b.roundPoints - a.roundPoints || b.totalScore - a.totalScore || a.name.localeCompare(b.name, 'pt-BR'));
+  return { letter: room.letter, round: room.round, results, votes: voteSnapshot, completedAt: Date.now() };
+}
+
+function finishRound(room) {
+  if (room.phase !== 'review') return;
+  clearRoomTimer(room);
+  room.lastRound = evaluateRound(room);
+  room.phase = 'results';
+  room.reviewEndsAt = null;
+  addChat(room, `Pontuação da rodada ${room.round} calculada.`, true);
+  broadcastRoom(room);
+}
+
+function validateSettings(input, current, currentPlayersCount = 1) {
+  const source = input && typeof input === 'object' ? input : {};
+  const categories = Array.isArray(source.categories)
+    ? source.categories.map(value => cleanText(value, 26)).filter(Boolean).slice(0, MAX_LOBBY_CATEGORIES)
+    : current.categories;
+  const uniqueCategories = [...new Map(categories.map(category => [category.toLocaleLowerCase('pt-BR'), category])).values()];
+
+  let allowedLetters = Array.isArray(current.allowedLetters) && current.allowedLetters.length
+    ? [...current.allowedLetters]
+    : [...DEFAULT_ALLOWED_LETTERS];
+
+  if (Array.isArray(source.allowedLetters)) {
+    const cleanedLetters = [...new Set(
+      source.allowedLetters
+        .map(l => String(l ?? '').trim().toUpperCase())
+        .filter(l => ALPHABET.includes(l))
+    )];
+    if (cleanedLetters.length >= 1) {
+      allowedLetters = cleanedLetters;
+    }
+  } else if (source.includeRareLetters !== undefined) {
+    const wantRare = Boolean(source.includeRareLetters);
+    if (wantRare) {
+      allowedLetters = [...new Set([...allowedLetters, 'K', 'W', 'Y'])];
+    } else {
+      const filtered = allowedLetters.filter(l => !RARE_LETTERS.has(l));
+      if (filtered.length >= 1) allowedLetters = filtered;
+    }
+  }
+
+  allowedLetters.sort((a, b) => a.localeCompare(b));
+  const includeRareLetters = ['K', 'W', 'Y'].every(l => allowedLetters.includes(l));
+
+  const requestedMaxPlayers = Number.parseInt(source.maxPlayers, 10) || current.maxPlayers || 10;
+  const maxPlayers = Math.max(Math.max(2, currentPlayersCount), Math.min(MAX_PLAYERS, requestedMaxPlayers));
+
+  const validStopModes = ['padrao', 'rigoroso', 'livre'];
+  const stopMode = validStopModes.includes(source.stopMode) ? source.stopMode : (current.stopMode || 'padrao');
+
+  let compoundWords = source.compoundWords === undefined ? current.compoundWords : Boolean(source.compoundWords);
+  let noRepeatWords = source.noRepeatWords === undefined ? current.noRepeatWords : Boolean(source.noRepeatWords);
+  if (source.stopMode && source.compoundWords === undefined && source.noRepeatWords === undefined) {
+    if (stopMode === 'rigoroso') {
+      compoundWords = false;
+      noRepeatWords = true;
+    } else if (stopMode === 'livre') {
+      compoundWords = true;
+      noRepeatWords = false;
+    } else {
+      compoundWords = true;
+      noRepeatWords = true;
+    }
+  }
+
+  return {
+    rounds: Math.max(1, Math.min(20, Number.parseInt(source.rounds, 10) || current.rounds)),
+    duration: Math.max(30, Math.min(180, Number.parseInt(source.duration, 10) || current.duration)),
+    maxPlayers,
+    stopMode,
+    categories: uniqueCategories.length >= 3 ? uniqueCategories : current.categories,
+    allowedLetters,
+    includeRareLetters,
+    compoundWords,
+    noRepeatWords
+  };
+}
+
+function removePlayer(room, socketId) {
+  const index = room.players.findIndex(player => player.id === socketId);
+  if (index < 0) return;
+  const [player] = room.players.splice(index, 1);
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+  addChat(room, `${player.name} saiu da sala.`, true);
+  if (room.hostId === socketId && room.players.length) {
+    room.players.sort((a, b) => Number(b.connected !== false) - Number(a.connected !== false) || a.joinedAt - b.joinedAt);
+    room.hostId = room.players[0].id;
+    addChat(room, `${room.players[0].name} agora é o anfitrião.`, true);
+  }
+  if (!room.players.length) {
+    clearRoomTimer(room);
+    rooms.delete(room.code);
+    return;
+  }
+  const connected = room.players.filter(item => item.connected !== false);
+  if (room.phase === 'review' && connected.every(item => item.reviewDone)) finishRound(room);
+  else broadcastRoom(room);
+}
+
+function markPlayerDisconnected(room, socketId) {
+  const player = getPlayer(room, socketId);
+  if (!player) return;
+  player.connected = false;
+  addChat(room, `${player.name} perdeu a conexão. A vaga ficará reservada por 45 segundos.`, true);
+  broadcastRoom(room);
+  player.disconnectTimer = setTimeout(() => {
+    const current = room.players.find(item => item.sessionToken === player.sessionToken);
+    if (current && !current.connected) removePlayer(room, current.id);
+  }, 45000);
+}
+
+function migratePlayerIdentity(room, oldId, newId) {
+  if (oldId === newId) return;
+  if (room.hostId === oldId) room.hostId = newId;
+  if (room.votes?.[oldId]) {
+    room.votes[newId] = room.votes[oldId];
+    delete room.votes[oldId];
+  }
+  for (const byCategory of Object.values(room.votes ?? {})) {
+    for (const votes of Object.values(byCategory ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(votes, oldId)) {
+        votes[newId] = votes[oldId];
+        delete votes[oldId];
+      }
+    }
+  }
+  if (room.lastRound?.votes?.[oldId]) {
+    room.lastRound.votes[newId] = room.lastRound.votes[oldId];
+    delete room.lastRound.votes[oldId];
+  }
+  for (const byCategory of Object.values(room.lastRound?.votes ?? {})) {
+    for (const votes of Object.values(byCategory ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(votes, oldId)) {
+        votes[newId] = votes[oldId];
+        delete votes[oldId];
+      }
+    }
+  }
+  for (const entry of room.finalRanking ?? []) if (entry.id === oldId) entry.id = newId;
+}
+
+io.on('connection', socket => {
+  socket.on('resumeRoom', (payload = {}, callback = () => {}) => {
+    const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const token = cleanText(payload.token, 80);
+    const room = rooms.get(code);
+    if (!room || !token) return callback({ ok: false, error: 'Não foi possível recuperar essa sala. Crie ou entre em uma sala novamente.' });
+    const player = room.players.find(item => item.sessionToken === token);
+    if (!player) return callback({ ok: false, error: 'Sua sessão não está mais na sala. Entre novamente com o código.' });
+    const previousId = player.id;
+    if (previousId !== socket.id) io.sockets.sockets.get(previousId)?.disconnect(true);
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = null;
+    player.id = socket.id;
+    player.connected = true;
+    migratePlayerIdentity(room, previousId, socket.id);
+    socket.join(room.code);
+    addChat(room, `${player.name} voltou à sala.`, true);
+    callback({ ok: true, code: room.code, token: player.sessionToken });
+    broadcastRoom(room);
+  });
+
+  socket.on('createRoom', (payload = {}, callback = () => {}) => {
+    const name = cleanText(payload.name, 20);
+    if (!name) return callback({ ok: false, error: 'Digite seu apelido para continuar.' });
+    const room = makeRoom(socket, name, cleanText(payload.avatar, 8));
+    socket.join(room.code);
+    callback({ ok: true, code: room.code, token: room.players[0].sessionToken });
+    broadcastRoom(room);
+  });
+
+  socket.on('previewRoom', (payload = {}, callback = () => {}) => {
+    const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return callback({ ok: false, error: 'Sala não encontrada. Confira o código ou peça ao anfitrião para criar outra.' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Essa partida já começou. Peça ao anfitrião para aguardar a próxima sala.' });
+    const roomMax = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
+    callback({
+      ok: true,
+      preview: {
+        code: room.code,
+        hostName: room.players.find(player => player.id === room.hostId)?.name ?? 'Anfitrião',
+        playerCount: room.players.filter(player => player.connected !== false).length,
+        maxPlayers: roomMax,
+        players: room.players.filter(player => player.connected !== false).map(player => ({ name: player.name, avatar: player.avatar, isHost: player.id === room.hostId })),
+        settings: {
+          rounds: room.settings.rounds,
+          duration: room.settings.duration,
+          maxPlayers: roomMax,
+          stopMode: room.settings.stopMode || 'padrao',
+          categories: [...room.settings.categories],
+          allowedLetters: [...getRoomLetterPool(room)],
+          includeRareLetters: room.settings.includeRareLetters,
+          compoundWords: room.settings.compoundWords,
+          noRepeatWords: room.settings.noRepeatWords
+        }
+      }
+    });
+  });
+
+  socket.on('joinRoom', (payload = {}, callback = () => {}) => {
+    const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const name = cleanText(payload.name, 20);
+    const room = rooms.get(code);
+    if (!name) return callback({ ok: false, error: 'Digite seu apelido para continuar.' });
+    if (!room) return callback({ ok: false, error: 'Sala não encontrada. Confira o código.' });
+    const roomMax = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
+    if (room.players.length >= roomMax) return callback({ ok: false, error: 'Essa sala já está cheia.' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Essa partida já começou. Entre em outra sala.' });
+    const player = makePlayer(socket.id, name, false, cleanText(payload.avatar, 8));
+    room.players.push(player);
+    socket.join(room.code);
+    addChat(room, `${name} entrou na sala.`, true);
+    callback({ ok: true, code: room.code, token: player.sessionToken });
+    broadcastRoom(room);
+  });
+
+  socket.on('updateSettings', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    if (!room) return callback({ ok: false, error: 'Sala não encontrada.' });
+    if (room.hostId !== socket.id || !getPlayer(room, socket.id)?.connected) return callback({ ok: false, error: 'Somente o anfitrião conectado pode alterar as configurações.' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'As configurações estão bloqueadas durante a partida.' });
+    room.settings = validateSettings(payload.settings, room.settings, room.players.length);
+    room.lobbyCategories = [...room.settings.categories];
+    room.letterQueue = [];
+    callback({ ok: true });
+    broadcastRoom(room);
+  });
+
+  socket.on('startGame', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    if (!room) return callback({ ok: false, error: 'Sala não encontrada.' });
+    if (room.hostId !== socket.id || !getPlayer(room, socket.id)?.connected) return callback({ ok: false, error: 'Somente o anfitrião conectado pode iniciar.' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'A partida já foi iniciada.' });
+    if (room.players.filter(player => player.connected !== false).length < 2) return callback({ ok: false, error: 'É preciso ter pelo menos 2 jogadores conectados na sala.' });
+    if (room.settings.categories.length < 3) return callback({ ok: false, error: 'Adicione pelo menos 3 categorias.' });
+    if (getRoomLetterPool(room).length < 1) return callback({ ok: false, error: 'Selecione pelo menos 1 letra para o sorteio.' });
+    room.gameId = randomUUID();
+    room.round = 0;
+    room.letterQueue = [];
+    for (const player of room.players) player.score = 0;
+    room.finalRanking = null;
+    drawMatchCategories(room);
+    callback({ ok: true });
+    startRound(room);
+  });
+
+  socket.on('syncAnswers', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const player = getPlayer(room, socket.id);
+    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    const canSyncFinalBatch = room.phase === 'review' && Date.now() <= room.answerSyncGraceUntil && Number(payload.round) === room.round;
+    if (room.phase !== 'playing' && !canSyncFinalBatch) return callback({ ok: false, error: 'A rodada já foi encerrada.' });
+    if (payload.gameId && payload.gameId !== room.gameId) return callback({ ok: false, error: 'Essa resposta pertence a outra partida.' });
+    if (payload.round !== undefined && Number(payload.round) !== room.round) return callback({ ok: false, error: 'Essa resposta pertence a outra rodada.' });
+    const incoming = payload.answers && typeof payload.answers === 'object' ? payload.answers : {};
+    for (const category of room.settings.categories) {
+      if (Object.prototype.hasOwnProperty.call(incoming, category)) {
+        player.answers[category] = cleanAnswerValue(incoming[category], 80);
+      }
+    }
+    const filledCount = Object.values(player.answers).filter(value => String(value).trim()).length;
+    callback({ ok: true, filledCount });
+    if (canSyncFinalBatch) {
+      initializeDefaultReviewVotes(room);
+      broadcastRoom(room);
+    } else {
+      socket.to(room.code).emit('playerProgress', { code: room.code, playerId: player.id, filledCount });
+    }
+  });
+
+  socket.on('updateAnswer', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const player = getPlayer(room, socket.id);
+    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.phase !== 'playing') return callback({ ok: false, error: 'A rodada já foi encerrada.' });
+    const category = cleanText(payload.category, 26);
+    if (!room.settings.categories.includes(category)) return callback({ ok: false, error: 'Categoria inválida.' });
+    player.answers[category] = cleanAnswerValue(payload.value, 80);
+    const filledCount = Object.values(player.answers).filter(value => String(value).trim()).length;
+    callback({ ok: true, filledCount });
+    socket.to(room.code).emit('playerProgress', { code: room.code, playerId: player.id, filledCount });
+  });
+
+  socket.on('stopRound', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const player = getPlayer(room, socket.id);
+    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.phase !== 'playing') return callback({ ok: false, error: 'A rodada já foi encerrada.' });
+
+    const missingCategories = room.settings.categories.filter(category =>
+      !String(player.answers[category] ?? '').trim()
+    );
+    if (missingCategories.length) {
+      return callback({
+        ok: false,
+        error: `Complete todas as categorias antes de apertar STOP! (${missingCategories.length} faltando).`,
+        missingCategories
+      });
+    }
+
+    callback({ ok: true });
+    endRound(room, 'stop', player);
+  });
+
+  socket.on('castVote', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const voter = getPlayer(room, socket.id);
+    if (!room || !voter) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.phase !== 'review') return callback({ ok: false, error: 'A votação não está aberta.' });
+    if (voter.reviewDone) return callback({ ok: false, error: 'Você já concluiu sua conferência.' });
+    const answerPlayerId = cleanText(payload.playerId, 80);
+    const category = cleanText(payload.category, 26);
+    const owner = getPlayer(room, answerPlayerId);
+    if (!owner || owner.id === voter.id) return callback({ ok: false, error: 'Você não pode votar na própria resposta.' });
+    if (!room.settings.categories.includes(category)) return callback({ ok: false, error: 'Categoria inválida.' });
+    if (!String(owner.answers[category] ?? '').trim()) return callback({ ok: false, error: 'Não há resposta para avaliar.' });
+    if (typeof payload.valid !== 'boolean') return callback({ ok: false, error: 'Voto inválido.' });
+    room.votes ??= {};
+    room.votes[owner.id] ??= {};
+    room.votes[owner.id][category] ??= {};
+    room.votes[owner.id][category][voter.id] = payload.valid;
+    const votes = Object.values(room.votes[owner.id][category]);
+    const voteUpdate = {
+      code: room.code,
+      playerId: owner.id,
+      category,
+      voterId: voter.id,
+      valid: payload.valid,
+      validVotes: votes.filter(Boolean).length,
+      invalidVotes: votes.filter(value => value === false).length
+    };
+    callback({
+      ok: true,
+      validVotes: voteUpdate.validVotes,
+      invalidVotes: voteUpdate.invalidVotes
+    });
+    io.to(room.code).emit('voteUpdate', voteUpdate);
+  });
+
+  socket.on('finishReview', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const player = getPlayer(room, socket.id);
+    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.phase !== 'review') return callback({ ok: false, error: 'A conferência já foi encerrada.' });
+
+    const missingVotes = [];
+    for (const category of room.settings.categories) {
+      for (const owner of room.players) {
+        if (owner.id === player.id) continue;
+        if (!String(owner.answers[category] ?? '').trim()) continue;
+        const vote = room.votes?.[owner.id]?.[category]?.[player.id];
+        if (typeof vote !== 'boolean') missingVotes.push(category);
+      }
+    }
+    if (missingVotes.length) {
+      return callback({ ok: false, error: 'Conclua a votação de todas as respostas antes de finalizar.', missingVotes: [...new Set(missingVotes)] });
+    }
+
+    player.reviewDone = true;
+    callback({ ok: true });
+    io.to(room.code).emit('reviewProgress', { code: room.code, playerId: player.id, reviewDone: true });
+    if (room.players.filter(item => item.connected !== false).every(item => item.reviewDone)) finishRound(room);
+  });
+
+  socket.on('continueGame', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    if (!room || !getPlayer(room, socket.id)) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.hostId !== socket.id) return callback({ ok: false, error: 'Somente o anfitrião pode continuar.' });
+    if (room.phase !== 'results') return callback({ ok: false, error: 'Aguarde o resultado da rodada.' });
+    if (room.round >= room.settings.rounds) {
+      room.phase = 'finished';
+      room.finalRanking = [...room.players]
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pt-BR'))
+        .map((player, index) => ({ position: index + 1, id: player.id, name: player.name, avatar: player.avatar, score: player.score }));
+      addChat(room, 'Partida finalizada! Confira a classificação.', true);
+      broadcastRoom(room);
+    } else {
+      callback({ ok: true });
+      startRound(room);
+      return;
+    }
+    callback({ ok: true });
+  });
+
+  socket.on('newGame', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    if (!room || !getPlayer(room, socket.id)) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.hostId !== socket.id) return callback({ ok: false, error: 'Somente o anfitrião pode iniciar outra partida.' });
+    if (room.phase !== 'finished') return callback({ ok: false, error: 'A partida ainda não terminou.' });
+    if (room.players.filter(player => player.connected !== false).length < 2) return callback({ ok: false, error: 'São necessários pelo menos 2 jogadores conectados para jogar novamente.' });
+    room.gameId = randomUUID();
+    room.round = 0;
+    room.letterQueue = [];
+    room.finalRanking = null;
+    room.lastRound = null;
+    for (const player of room.players) player.score = 0;
+    drawMatchCategories(room);
+    callback({ ok: true });
+    startRound(room);
+  });
+
+  socket.on('chatMessage', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    const player = getPlayer(room, socket.id);
+    const message = cleanText(payload.message, 240);
+    if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (!message) return callback({ ok: false, error: 'Digite uma mensagem.' });
+    addChat(room, message, false, player);
+    callback({ ok: true });
+    io.to(room.code).emit('newChatMessage', room.chat[room.chat.length - 1]);
+  });
+
+  socket.on('leaveRoom', (payload = {}) => {
+    const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return;
+    socket.leave(code);
+    removePlayer(room, socket.id);
+  });
+
+  socket.on('disconnect', () => {
+    for (const room of rooms.values()) {
+      if (getPlayer(room, socket.id)) {
+        markPlayerDisconnected(room, socket.id);
+        break;
+      }
+    }
+  });
+});
+
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`\n🎯 Stop! Online rodando em http://localhost:${PORT}`);
+  console.log('Para jogar pela rede local, use o IP deste computador.\n');
+});

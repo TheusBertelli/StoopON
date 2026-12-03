@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <g opacity="0.06" stroke="#B6B1E8" stroke-width="2">
+    <rect x="18" y="18" width="28" height="28" rx="8" transform="rotate(12 32 32)"/>
+    <polygon points="120,16 138,26 138,46 120,56 102,46 102,26"/>
+    <circle cx="42" cy="118" r="16"/>
+    <rect x="104" y="102" width="32" height="32" rx="10" transform="rotate(-15 120 118)"/>
+  </g>
+</svg>
