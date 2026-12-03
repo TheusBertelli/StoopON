@@ -12,7 +12,7 @@
   const SESSION_STORAGE_KEY = 'stop-online-session';
   const MAX_LOBBY_CATEGORIES = 16;
   const MAX_MATCH_CATEGORIES = 12;
-  const AVATAR_LIST = ['🦊', '🐼', '🐸', '🐯', '🐙', '🦄', '🐵', '🐧', '🐨', '🐲', '🦁', '🐹', '🐻', '🐰', '🐱'];
+  const AVATAR_LIST = ['bird.png', 'cat.png', 'chicken.png', 'dog-1.png', 'dog-2.png', 'dog.png', 'hamster.png', 'mouse-toy.png', 'poop.png'];
   const ALPHABET_LIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const LETTER_ROWS = [
     ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
@@ -57,12 +57,58 @@
   let reviewCategoryIndex = 0;
   let reviewCategoryKey = null;
   let voteInFlight = false;
+  let stopAnnouncementActive = false;
+  let stopAnnouncementKey = null;
+  let stopAnnouncementTimer = null;
+  let lastRenderedScene = 'home';
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
   const safeId = value => String(value ?? '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+  const CARTOON_ICONS = {
+    'chevron-left': '<path d="M19 6 9 16l10 10" fill="none" stroke="#fff8e8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6 9 16l10 10" fill="none" stroke="#241735" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    'chevron-right': '<path d="m13 6 10 10-10 10" fill="none" stroke="#fff8e8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="m13 6 10 10-10 10" fill="none" stroke="#241735" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    'volume': '<path d="M4 12h5l7-6v20l-7-6H4z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 11c2 2 2 8 0 10M23 7c4 4 4 14 0 18" fill="none" stroke="#ffd000" stroke-width="3" stroke-linecap="round"/>',
+    'volume-off': '<path d="M4 12h5l7-6v20l-7-6H4z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="m20 12 8 8m0-8-8 8" fill="none" stroke="#ff6b35" stroke-width="3.5" stroke-linecap="round"/>',
+    'crown': '<path d="m4 12 6 5 6-9 6 9 6-5-2 13H6z" fill="#ffd000" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M7 20h18" stroke="#fff8e8" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="10" r="2.4" fill="#ff6b35" stroke="#241735" stroke-width="1.5"/><circle cx="16" cy="7" r="2.4" fill="#ff6b35" stroke="#241735" stroke-width="1.5"/><circle cx="28" cy="10" r="2.4" fill="#ff6b35" stroke="#241735" stroke-width="1.5"/>',
+    'coin': '<circle cx="16" cy="16" r="13" fill="#ffd000" stroke="#241735" stroke-width="2.5"/><circle cx="16" cy="16" r="8.5" fill="#fff0a6" stroke="#c28c00" stroke-width="1.5"/><path d="m16 9 2.1 4.2 4.6.7-3.3 3.2.8 4.6-4.2-2.2-4.2 2.2.8-4.6-3.3-3.2 4.6-.7z" fill="#ff9b35" stroke="#8e4d1f" stroke-width="1" stroke-linejoin="round"/>',
+    'user': '<circle cx="16" cy="10" r="6" fill="#ffd000" stroke="#241735" stroke-width="2.5"/><path d="M5 28c.8-6 4.7-9 11-9s10.2 3 11 9" fill="#ff9b78" stroke="#241735" stroke-width="2.5" stroke-linecap="round"/><circle cx="14" cy="10" r="1" fill="#241735"/><circle cx="18" cy="10" r="1" fill="#241735"/>',
+    'alphabet': '<rect x="3" y="3" width="26" height="26" rx="7" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><path d="m10 23 6-15 6 15m-10-5h8" fill="none" stroke="#ff6b35" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="7" r="2.5" fill="#ffd000" stroke="#241735" stroke-width="1.5"/>',
+    'refresh': '<path d="M25 12a10 10 0 0 0-17-4L5 11" fill="none" stroke="#ff6b35" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 5v6h6M7 20a10 10 0 0 0 17 4l3-3" fill="none" stroke="#fff8e8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 27v-6h-6" fill="none" stroke="#fff8e8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    'stop-mode': '<path d="M10 3h12l7 7v12l-7 7H10l-7-7V10z" fill="#ff6b35" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 12v8m10-8v8" stroke="#fff8e8" stroke-width="3.5" stroke-linecap="round"/>',
+    'clock': '<circle cx="16" cy="16" r="13" fill="#ffd000" stroke="#241735" stroke-width="2.5"/><path d="M16 8v8l6 3" fill="none" stroke="#241735" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2" fill="#ff6b35"/>',
+    'layers': '<rect x="4" y="5" width="19" height="21" rx="3" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><path d="m10 3 15 1 3 18" fill="#ffd000" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 12h11M8 17h9" stroke="#ff6b35" stroke-width="2.5" stroke-linecap="round"/>',
+    'dice': '<rect x="3" y="3" width="26" height="26" rx="7" fill="#ff6b35" stroke="#241735" stroke-width="2.5"/><circle cx="10" cy="10" r="2.3" fill="#fff8e8"/><circle cx="22" cy="10" r="2.3" fill="#fff8e8"/><circle cx="16" cy="16" r="2.3" fill="#fff8e8"/><circle cx="10" cy="22" r="2.3" fill="#fff8e8"/><circle cx="22" cy="22" r="2.3" fill="#fff8e8"/>',
+    'trash': '<path d="M6 9h20l-1.5 18h-17z" fill="#ff9b78" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M4 6h24M12 6V3h8v3M12 13v9m8-9v9" fill="none" stroke="#fff8e8" stroke-width="2.5" stroke-linecap="round"/>',
+    'gamepad': '<path d="M8 10h16c4 0 6 3 5 7l-2 8c-.5 2-3 3-5 1l-4-4h-4l-4 4c-2 2-4 1-5-1l-2-8c-1-4 1-7 5-7z" fill="#ff6b35" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M9 14v7m-3.5-3.5h7" stroke="#fff8e8" stroke-width="2.7" stroke-linecap="round"/><circle cx="22" cy="15" r="1.8" fill="#fff8e8"/><circle cx="25" cy="19" r="1.8" fill="#ffd000"/>',
+    'hand': '<path d="M8 17V9a2 2 0 0 1 4 0v5-8a2 2 0 0 1 4 0v8-6a2 2 0 0 1 4 0v7-4a2 2 0 0 1 4 0v9c0 5-3 8-8 8h-2c-3 0-5-1-7-4l-3-5a2.5 2.5 0 0 1 4-2z" transform="translate(0 -2)" fill="#fff8e8" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 17v-4m5 2v-3m4 3v-2" stroke="#ff6b35" stroke-width="2" stroke-linecap="round"/>',
+    'check': '<circle cx="16" cy="16" r="13" fill="#7dd69c" stroke="#241735" stroke-width="2.5"/><path d="m9 16 5 5 9-11" fill="none" stroke="#fff8e8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    'play': '<path d="M8 5a2 2 0 0 1 3-1l17 10a2.5 2.5 0 0 1 0 4L11 28a2 2 0 0 1-3-2z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/>',
+    'send': '<path d="M4 5 29 16 4 27l4-9 12-2-12-2z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="m8 14 12 2" stroke="#ff6b35" stroke-width="2" stroke-linecap="round"/>',
+    'target': '<circle cx="15" cy="17" r="11" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><circle cx="15" cy="17" r="6" fill="#ffd000" stroke="#ff6b35" stroke-width="2"/><circle cx="15" cy="17" r="2" fill="#ff6b35"/><path d="m18 14 9-9m-6 0h6v6" fill="none" stroke="#241735" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    'hex': '<path d="M10 3h12l8 13-8 13H10L2 16z" fill="#ff6b35" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 11h6v10h-6z" fill="#fff8e8"/>',
+    'info': '<circle cx="16" cy="16" r="13" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><circle cx="16" cy="9" r="1.8" fill="#ff6b35"/><path d="M16 14v9" stroke="#ff6b35" stroke-width="3" stroke-linecap="round"/>',
+    'medal-gold': '<path d="m9 4 7 9 7-9 4 2-4 12H9L5 6z" fill="#ffd000" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 17-2 12 7-4 7 4-2-12" fill="#ff6b35" stroke="#241735" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="14" r="7" fill="#fff0a6" stroke="#241735" stroke-width="2"/><path d="m16 9 1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5z" fill="#ff9b35"/>',
+    'medal-silver': '<path d="m9 4 7 9 7-9 4 2-4 12H9L5 6z" fill="#bfc4d2" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 17-2 12 7-4 7 4-2-12" fill="#ff8b64" stroke="#241735" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="14" r="7" fill="#eef1f5" stroke="#241735" stroke-width="2"/><path d="m16 9 1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5z" fill="#9ca8b9"/>',
+    'medal-bronze': '<path d="m9 4 7 9 7-9 4 2-4 12H9L5 6z" fill="#c98252" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 17-2 12 7-4 7 4-2-12" fill="#ff8b64" stroke="#241735" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="14" r="7" fill="#efb083" stroke="#241735" stroke-width="2"/><path d="m16 9 1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5z" fill="#a85f35"/>'
+  };
+
+  function uiIcon(name, size = 18, extraClass = '') {
+    const artwork = CARTOON_ICONS[name] || CARTOON_ICONS.info;
+    return `<svg class="cartoon-icon ${extraClass}" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true" focusable="false">${artwork}</svg>`;
+  }
+
+  function avatarPath(avatar) {
+    const safeAvatar = AVATAR_LIST.includes(avatar) ? avatar : AVATAR_LIST[0];
+    return `/assets/avatars/${safeAvatar}`;
+  }
+
+  function renderAvatarImage(avatar, alt = '') {
+    return `<img class="avatar-art" src="${avatarPath(avatar)}" alt="${escapeHtml(alt)}" draggable="false" decoding="async" />`;
+  }
 
   function playTone(freq = 520, duration = 0.08, type = 'sine', gainVal = 0.05) {
     if (!soundEnabled) return;
@@ -117,6 +163,19 @@
 
   function preparePhaseState(nextState) {
     const prevPhase = state?.phase;
+    const stopper = nextState.phase === 'review' ? nextState.stoppedBy : null;
+    const nextStopKey = stopper ? `${nextState.code}:${nextState.gameId || 'default'}:${nextState.round}:${stopper.id}` : null;
+    if (nextStopKey && nextStopKey !== stopAnnouncementKey) {
+      stopAnnouncementKey = nextStopKey;
+      stopAnnouncementActive = true;
+      if (stopAnnouncementTimer) clearTimeout(stopAnnouncementTimer);
+      stopAnnouncementTimer = setTimeout(() => {
+        stopAnnouncementActive = false;
+        const overlay = app.querySelector?.('.stop-announcement-overlay');
+        overlay?.classList?.add('is-leaving');
+        setTimeout(() => overlay?.remove?.(), 260);
+      }, 2300);
+    }
     if (nextState.phase === 'playing') {
       const key = `${nextState.code}:${nextState.gameId || 'default'}:${nextState.round}`;
       if (answerDraftRoundKey !== key) {
@@ -309,7 +368,7 @@
 
   function renderHome() {
     state = null;
-    const currentAvatar = AVATAR_LIST[selectedAvatarIndex] || '🦊';
+    const currentAvatar = AVATAR_LIST[selectedAvatarIndex] || AVATAR_LIST[0];
     app.innerHTML = `
       <section class="home-wrap simple-login-wrap">
         <div class="home-card simple-login-card">
@@ -319,11 +378,11 @@
           </header>
 
           <div class="simple-avatar-row">
-            <button type="button" class="avatar-nav-btn" data-action="prev-avatar" aria-label="Avatar anterior">◀</button>
+            <button type="button" class="avatar-nav-btn" data-action="prev-avatar" aria-label="Avatar anterior">${uiIcon('chevron-left', 20)}</button>
             <div class="simple-avatar-circle" title="Seu avatar">
-              <span id="selected-avatar-preview">${escapeHtml(currentAvatar)}</span>
+              <span id="selected-avatar-preview" class="selected-avatar-art">${renderAvatarImage(currentAvatar, 'Avatar selecionado')}</span>
             </div>
-            <button type="button" class="avatar-nav-btn" data-action="next-avatar" aria-label="Próximo avatar">▶</button>
+            <button type="button" class="avatar-nav-btn" data-action="next-avatar" aria-label="Próximo avatar">${uiIcon('chevron-right', 20)}</button>
           </div>
 
           <div class="simple-field-block">
@@ -359,8 +418,8 @@
     const isFull = preview.playerCount >= preview.maxPlayers;
     return `<div class="room-preview-card">
       <div class="preview-card-head"><div><span class="preview-eyebrow">SALA ENCONTRADA</span><strong>${escapeHtml(preview.code)}</strong></div><span class="preview-capacity">${preview.playerCount}/${preview.maxPlayers} jogadores</span></div>
-      <div class="preview-info"><span>♛ Anfitrião: <b>${escapeHtml(preview.hostName)}</b></span><span>🎯 ${preview.settings.rounds} rodadas · ⏱ ${durationLabel(preview.settings.duration)}</span></div>
-      <div class="preview-players">${preview.players.map(player => `<span>${escapeHtml(player.avatar)} ${escapeHtml(player.name)}</span>`).join('')}</div>
+      <div class="preview-info"><span>${uiIcon('crown', 15)} Anfitrião: <b>${escapeHtml(preview.hostName)}</b></span><span>${uiIcon('target', 15)} ${preview.settings.rounds} rodadas · ${uiIcon('clock', 15)} ${durationLabel(preview.settings.duration)}</span></div>
+      <div class="preview-players">${preview.players.map(player => `<span>${renderAvatarImage(player.avatar)} ${escapeHtml(player.name)}</span>`).join('')}</div>
       <div class="preview-categories"><span>CATEGORIAS (${preview.settings.categories.length})</span><div>${preview.settings.categories.map(category => `<i>${escapeHtml(category)}</i>`).join('')}</div></div>
       <button type="button" class="primary-btn preview-join" data-action="join-preview" ${isFull ? 'disabled' : ''}>${isFull ? 'Sala lotada' : 'Entrar nesta sala →'}</button>
       <button type="button" class="preview-cancel" data-action="clear-preview">Limpar prévia</button>
@@ -406,8 +465,8 @@
         </div>
 
         <div class="ribbon-wing ribbon-wing-right">
-          <button type="button" class="ribbon-circle-btn" data-action="show-rules" title="Regras da sala">i</button>
-          <button type="button" class="ribbon-circle-btn ${soundEnabled ? '' : 'is-muted'}" data-action="toggle-sound" title="Alternar som">${soundEnabled ? '🔊' : '🔇'}</button>
+          <button type="button" class="ribbon-circle-btn" data-action="show-rules" title="Regras da sala">${uiIcon('info', 18)}</button>
+          <button type="button" class="ribbon-circle-btn ${soundEnabled ? '' : 'is-muted'}" data-action="toggle-sound" title="Alternar som">${uiIcon(soundEnabled ? 'volume' : 'volume-off', 21)}</button>
           <button type="button" class="ribbon-circle-btn" data-action="copy-invite" title="Compartilhar código da sala">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
@@ -427,18 +486,18 @@
     const connected = player.connected !== false;
     return `<div class="player-row lobby-player stopots-player-card ${connected ? '' : 'player-offline'}" data-player-id="${safeId(player.id)}">
       <div class="stopots-avatar-wrap">
-        <div class="player-avatar">${escapeHtml(player.avatar)}</div>
+        <div class="player-avatar">${renderAvatarImage(player.avatar, `Avatar de ${player.name}`)}</div>
         <span class="avatar-mini-badge">${connected ? '●' : '○'}</span>
       </div>
       <div class="player-meta stopots-player-meta">
         <div class="player-name lobby-player-name">${escapeHtml(player.name)}${connected ? '' : '<small> · reconectando</small>'}</div>
         <div class="stopots-score-pill">
-          <span class="score-star">✪</span>
+          <span class="score-star">${uiIcon('coin', 15)}</span>
           <strong class="score-val">${player.score}</strong>
         </div>
         <div class="player-detail">${connected ? `${player.score} pts · ${player.filledCount || 0} respostas` : 'Desconectado · vaga reservada'}</div>
       </div>
-      ${player.isHost ? `<span class="host-crown stopots-crown-badge" title="ANFITRIÃO">♛</span>` : ''}
+      ${player.isHost ? `<span class="host-crown stopots-crown-badge" title="ANFITRIÃO">${uiIcon('crown', 17)}</span>` : ''}
       ${state?.phase === 'review' && player.reviewDone ? `<span class="review-done-badge" title="Avaliação concluída">✓</span>` : ''}
     </div>`;
   }
@@ -475,7 +534,7 @@
 
     const lobbyHeaderHtml = inLobby ? `
       <div class="stopots-col-header">
-        <span class="col-icon">👤</span>
+        <span class="col-icon">${uiIcon('user', 19)}</span>
         <span class="col-title">JOGADORES <em>${connected}/${maxPlayers}</em></span>
       </div>
       <div class="stopots-capacity-control">
@@ -500,9 +559,9 @@
     const time = new Date(message.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     if (message.isStopAlert || (message.system && /gritou STOP!/i.test(message.text))) {
       const pName = message.playerName || message.text.replace(/\s*gritou STOP!.*$/i, '');
-      const pAvatar = message.avatar || '🚨';
+      const pAvatar = message.avatar || AVATAR_LIST[0];
       return `<div class="chat-message stopots-stop-alert">
-        <div class="stop-alert-avatar">${escapeHtml(pAvatar)}</div>
+        <div class="stop-alert-avatar">${renderAvatarImage(pAvatar, `Avatar de ${pName}`)}</div>
         <div class="stop-alert-body">
           <strong>${escapeHtml(pName)}</strong>
           <span>😤 gritou STOP!</span>
@@ -512,7 +571,7 @@
     if (message.system) {
       return `<div class="chat-message system">ⓘ ${escapeHtml(message.text)} <span class="chat-time">${time}</span></div>`;
     }
-    return `<div class="chat-message"><span class="chat-person">${escapeHtml(message.avatar)} ${escapeHtml(message.playerName)}:</span> ${escapeHtml(message.text)} <span class="chat-time">${time}</span></div>`;
+    return `<div class="chat-message"><span class="chat-person">${renderAvatarImage(message.avatar)} ${escapeHtml(message.playerName)}:</span> ${escapeHtml(message.text)} <span class="chat-time">${time}</span></div>`;
   }
 
   function renderChat() {
@@ -535,7 +594,7 @@
         </div>
         <form class="chat-form stopots-chat-form" id="chat-form">
           <input id="chat-input" class="chat-input" maxlength="240" placeholder="Envie uma mensagem..." autocomplete="off" />
-          <button class="chat-send" type="submit" aria-label="Enviar mensagem">➤</button>
+          <button class="chat-send" type="submit" aria-label="Enviar mensagem">${uiIcon('send', 19)}</button>
         </form>
       </div>
     </aside>`;
@@ -545,7 +604,7 @@
     const activeSet = new Set(getActiveLetters(settings));
     return `<div class="stopots-letters-section">
       <div class="stopots-col-header">
-        <span class="col-icon">🔤</span>
+        <span class="col-icon">${uiIcon('alphabet', 19)}</span>
         <span class="col-title">LETRAS <em id="active-letters-count">(${activeSet.size})</em></span>
       </div>
       <div class="stopots-letters-grid">
@@ -586,12 +645,12 @@
     const willDraw12 = catCount > MAX_MATCH_CATEGORIES;
 
     return `<section class="panel settings-panel stopots-center-col ${host ? 'host-settings-panel' : 'guest-settings'}">
-      <span class="sr-only">${host ? '♛ ANFITRIÃO' : 'CONVIDADO'}</span>
+      <span class="sr-only">${host ? 'ANFITRIÃO' : 'CONVIDADO'}</span>
       <div class="stopots-lobby-grid">
         <div class="stopots-params-col">
           <div class="stopots-param-block">
             <label class="stopots-col-header" for="rounds-setting">
-              <span class="col-icon">🔄</span>
+              <span class="col-icon">${uiIcon('refresh', 19)}</span>
               <span class="col-title">RODADAS</span>
             </label>
             ${host
@@ -603,7 +662,7 @@
 
           <div class="stopots-param-block">
             <label class="stopots-col-header" for="stop-mode-setting" title="Define o nível de validação automática ao apertar STOP">
-              <span class="col-icon">😤</span>
+              <span class="col-icon">${uiIcon('stop-mode', 19)}</span>
               <span class="col-title">STOP <small>ⓘ</small></span>
             </label>
             ${host
@@ -617,7 +676,7 @@
 
           <div class="stopots-param-block">
             <label class="stopots-col-header" for="duration-setting">
-              <span class="col-icon">⏰</span>
+              <span class="col-icon">${uiIcon('clock', 19)}</span>
               <span class="col-title">TEMPO</span>
             </label>
             ${host
@@ -631,18 +690,18 @@
         <div class="stopots-cat-letters-col">
           <div class="stopots-categories-section">
             <div class="stopots-col-header">
-              <span class="col-icon">🗂</span>
+              <span class="col-icon">${uiIcon('layers', 19)}</span>
               <span class="col-title">CATEGORIAS <em>(${catCount}/${MAX_LOBBY_CATEGORIES})</em></span>
             </div>
             <div class="stopots-draw-note">
               ${willDraw12
-                ? `🎲 Sorteio automático: <b>12 temas</b> serão sorteados entre os ${catCount} ao iniciar`
+                ? `${uiIcon('dice', 16)} Sorteio automático: <b>12 temas</b> serão sorteados entre os ${catCount} ao iniciar`
                 : `Até ${MAX_LOBBY_CATEGORIES} temas no lobby (máx. ${MAX_MATCH_CATEGORIES} sorteados para a partida)`}
             </div>
 
             ${host ? `<div class="stopots-cat-tools">
-              <button type="button" class="stopots-tool-pill" data-action="reset-categories" title="Alternar pacote de 16 temas sugeridos">↺</button>
-              <button type="button" class="stopots-tool-pill" data-action="clear-categories" title="Reduzir para os 3 primeiros temas">🗑</button>
+              <button type="button" class="stopots-tool-pill" data-action="reset-categories" title="Alternar pacote de 16 temas sugeridos">${uiIcon('refresh', 17)}</button>
+              <button type="button" class="stopots-tool-pill" data-action="clear-categories" title="Reduzir para os 3 primeiros temas">${uiIcon('trash', 17)}</button>
             </div>` : ''}
 
             <div class="stopots-categories-box ${host ? '' : 'is-guest-box'}" id="categories-scroll-box">
@@ -673,7 +732,7 @@
     if (host) {
       return `<footer class="stopots-bottom-bar">
         <button type="button" class="stopots-yellow-hex-btn lobby-start" data-action="start-game" ${canStart ? '' : 'disabled'} aria-label="COMEÇAR PARTIDA">
-          <span class="hex-btn-badge">🎮</span>
+          <span class="hex-btn-badge">${uiIcon('gamepad', 22)}</span>
           <span class="hex-btn-text">INICIAR</span>
           <span class="sr-only">COMEÇAR PARTIDA</span>
         </button>
@@ -685,8 +744,8 @@
     </footer>`;
   }
 
-  function renderLobby() {
-    return `<div class="room-wrap stopots-board">
+  function renderLobby(animateScene = false) {
+    return `<div class="room-wrap stopots-board ${animateScene ? 'scene-enter' : ''}">
       ${renderTopbar()}
       <div class="room-grid stopots-3col-grid">
         ${renderPlayerSidebar(true)}
@@ -718,7 +777,7 @@
       <div class="answer-grid stopots-play-grid">${fields}</div>
       <div class="answer-progress sr-only"><div><span>Progresso</span><strong>${filledCount}/${total}</strong></div><div class="answer-progress-track"><span style="width:${total ? filledCount / total * 100 : 0}%"></span></div></div>
       <div class="stopots-timer-bar">
-        <div class="timer-clock-icon" title="Tempo restante">🕒</div>
+        <div class="timer-clock-icon" title="Tempo restante">${uiIcon('clock', 17)}</div>
         <div class="timer-track-wrap">
           <div class="timer-striped-fill" id="round-progress"></div>
         </div>
@@ -791,7 +850,7 @@
         <span class="ready-note review-ready-note">${state.players.filter(player => player.reviewDone).length}/${state.players.length} participantes já concluíram</span>
       </div>
       <div class="stopots-timer-bar">
-        <div class="timer-clock-icon">🕒</div>
+        <div class="timer-clock-icon">${uiIcon('clock', 17)}</div>
         <div class="timer-track-wrap"><div class="timer-striped-fill" id="review-progress"></div></div>
         <span class="timer-value" id="timer-value">--:--</span>
       </div>`;
@@ -836,7 +895,7 @@
       </div>
 
       <div class="stopots-timer-bar">
-        <div class="timer-clock-icon">🕒</div>
+        <div class="timer-clock-icon">${uiIcon('clock', 17)}</div>
         <div class="timer-track-wrap">
           <div class="timer-striped-fill" id="review-progress"></div>
         </div>
@@ -852,7 +911,7 @@
         <p class="stopots-stage-sub">10 pts resposta única · 5 pts repetida · 0 pts inválida</p>
       </div>
       <div class="result-list stopots-result-list">${results.map((player, index) => `<details class="result-player" ${index === 0 ? 'open' : ''}>
-        <summary class="result-summary"><span class="result-rank">#${index + 1}</span><span class="player-avatar">${escapeHtml(player.avatar)}</span><strong>${escapeHtml(player.name)}</strong><span class="result-points">+${player.roundPoints} pts</span></summary>
+        <summary class="result-summary"><span class="result-rank">#${index + 1}</span><span class="player-avatar">${renderAvatarImage(player.avatar, `Avatar de ${player.name}`)}</span><strong>${escapeHtml(player.name)}</strong><span class="result-points">+${player.roundPoints} pts</span></summary>
         <div class="result-details">${Object.entries(player.answers).map(([category, answer]) => `<div class="result-cell"><span>${escapeHtml(category)}: ${escapeHtml(answer.value || '—')}</span><span class="points-${answer.points}">${answer.points} pts</span></div>`).join('')}</div>
       </details>`).join('')}</div>`;
   }
@@ -864,7 +923,7 @@
         <p class="stopots-stage-sub">Confira o pódio da partida!</p>
       </div>
       <div class="final-banner"><img class="trophy-svg" src="/pt/assets/trophy.svg" alt="Troféu" /><h2>${ranking[0] ? `${escapeHtml(ranking[0].name)} venceu!` : 'Fim de jogo!'}</h2><p>Parabéns a todos os participantes.</p></div>
-      <div class="final-ranking">${ranking.map(player => `<div class="final-rank-row"><span class="final-rank-number">${player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : player.position === 3 ? '🥉' : `#${player.position}`}</span><span class="player-avatar">${escapeHtml(player.avatar)}</span><strong>${escapeHtml(player.name)}</strong><span class="final-rank-score">${player.score} pts</span></div>`).join('')}</div>`;
+      <div class="final-ranking">${ranking.map(player => `<div class="final-rank-row"><span class="final-rank-number">${player.position === 1 ? uiIcon('medal-gold', 27) : player.position === 2 ? uiIcon('medal-silver', 27) : player.position === 3 ? uiIcon('medal-bronze', 27) : `#${player.position}`}</span><span class="player-avatar">${renderAvatarImage(player.avatar, `Avatar de ${player.name}`)}</span><strong>${escapeHtml(player.name)}</strong><span class="final-rank-score">${player.score} pts</span></div>`).join('')}</div>`;
   }
 
   function renderCenter() {
@@ -885,7 +944,7 @@
       const ready = filledCount === total;
       return `<footer class="stopots-bottom-bar">
         <button type="button" class="stopots-yellow-hex-btn stop-btn" data-action="stop-round" ${ready ? '' : 'disabled'}>
-          <span class="hex-btn-badge">✋</span>
+          <span class="hex-btn-badge">${uiIcon('hand', 22)}</span>
           <span class="hex-btn-text">STOP!</span>
         </button>
         <span class="stop-hint sr-only">${ready ? 'Tudo preenchido. Seja o primeiro a apertar STOP!' : `Faltam ${total - filledCount} categoria(s).`}</span>
@@ -896,7 +955,7 @@
       const completedByMe = state.players.find(player => player.id === state.me?.id)?.reviewDone;
       if (completedByMe) {
         return `<footer class="stopots-bottom-bar stopots-guest-footer">
-          <div class="guest-waiting-hex">⬡</div>
+          <div class="guest-waiting-hex">${uiIcon('hex', 22)}</div>
           <div class="guest-waiting-text">AGUARDANDO OS OUTROS JOGADORES AVALIAREM...</div>
         </footer>`;
       }
@@ -905,7 +964,7 @@
       return `<footer class="stopots-bottom-bar">
         ${reviewCategoryIndex > 0 ? `<button type="button" class="stopots-back-cat-btn outline-btn" data-action="review-prev" ${voteInFlight ? 'disabled' : ''}>← Anterior</button>` : ''}
         <button type="button" class="stopots-yellow-hex-btn" data-action="review-next" ${!categoryDone || voteInFlight ? 'disabled' : ''}>
-          <span class="hex-btn-badge">✔</span>
+          <span class="hex-btn-badge">${uiIcon('check', 21)}</span>
           <span class="hex-btn-text">AVALIAR</span>
         </button>
       </footer>`;
@@ -915,13 +974,13 @@
       if (isHost()) {
         return `<footer class="stopots-bottom-bar">
           <button type="button" class="stopots-yellow-hex-btn" data-action="continue-game">
-            <span class="hex-btn-badge">▶</span>
+            <span class="hex-btn-badge">${uiIcon('play', 20)}</span>
             <span class="hex-btn-text">${state.round >= state.settings.rounds ? 'RANKING FINAL' : 'PRÓXIMA RODADA'}</span>
           </button>
         </footer>`;
       }
       return `<footer class="stopots-bottom-bar stopots-guest-footer">
-        <div class="guest-waiting-hex">⬡</div>
+        <div class="guest-waiting-hex">${uiIcon('hex', 22)}</div>
         <div class="guest-waiting-text">AGUARDANDO O DONO DA SALA AVANÇAR :)</div>
       </footer>`;
     }
@@ -930,13 +989,13 @@
       if (isHost()) {
         return `<footer class="stopots-bottom-bar">
           <button type="button" class="stopots-yellow-hex-btn" data-action="new-game">
-            <span class="hex-btn-badge">↻</span>
+            <span class="hex-btn-badge">${uiIcon('refresh', 21)}</span>
             <span class="hex-btn-text">JOGAR NOVAMENTE</span>
           </button>
         </footer>`;
       }
       return `<footer class="stopots-bottom-bar stopots-guest-footer">
-        <div class="guest-waiting-hex">⬡</div>
+        <div class="guest-waiting-hex">${uiIcon('hex', 22)}</div>
         <div class="guest-waiting-text">O DONO DA SALA PODE INICIAR UMA NOVA PARTIDA :)</div>
       </footer>`;
     }
@@ -944,11 +1003,28 @@
     return '';
   }
 
-  function renderGame() {
-    app.innerHTML = `<div class="room-wrap stopots-board">
+  function renderStopAnnouncement() {
+    const stopper = state?.stoppedBy;
+    if (!stopAnnouncementActive || !stopper) return '';
+    return `<div class="stop-announcement-overlay" role="status" aria-live="assertive">
+      <div class="stop-announcement-card">
+        <div class="stop-announcement-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <svg class="stop-announcement-sign" viewBox="0 0 320 300" role="img" aria-label="STOP">
+          <polygon points="96,14 224,14 302,88 302,212 224,286 96,286 18,212 18,88" fill="#e92343" stroke="#17101f" stroke-width="15" stroke-linejoin="round"/>
+          <polygon points="102,36 218,36 280,96 280,204 218,264 102,264 40,204 40,96" fill="none" stroke="#fff8e8" stroke-width="8" stroke-linejoin="round"/>
+          <text x="160" y="169" text-anchor="middle" dominant-baseline="middle" fill="#fff8e8" stroke="#17101f" stroke-width="5" paint-order="stroke" font-family="Nunito, Arial, sans-serif" font-size="62" font-weight="1000" letter-spacing="-2">STOP!</text>
+        </svg>
+        <div class="stop-announcement-name"><strong>${escapeHtml(stopper.name)}</strong><span>GRITOU STOP!</span></div>
+      </div>
+    </div>`;
+  }
+
+  function renderGame(animateScene = false) {
+    app.innerHTML = `<div class="room-wrap stopots-board ${animateScene ? 'scene-enter' : ''}">
       ${renderTopbar()}
       <div class="room-grid stopots-3col-grid">${renderPlayerSidebar(false)}${renderCenter()}${renderChat()}</div>
       ${renderGameBottomBar()}
+      ${renderStopAnnouncement()}
     </div>`;
     updateTimerDisplay();
   }
@@ -984,13 +1060,17 @@
 
     const scrollMap = captureScrollPositions();
 
+    const sceneKey = state ? state.phase : 'home';
+    const sceneChanged = sceneKey !== lastRenderedScene;
+    lastRenderedScene = sceneKey;
+
     if (!state) {
       renderHome();
     } else if (state.phase === 'lobby') {
-      app.innerHTML = renderLobby();
+      app.innerHTML = renderLobby(sceneChanged);
       restoreScrollPositions(scrollMap, true);
     } else {
-      renderGame();
+      renderGame(sceneChanged);
       restoreScrollPositions(scrollMap, true);
     }
 
@@ -1113,7 +1193,7 @@
     const nameInput = document.getElementById('player-name');
     const name = (nameInput ? nameInput.value : draftPlayerName).trim();
     draftPlayerName = name;
-    const avatar = AVATAR_LIST[selectedAvatarIndex] || '🦊';
+    const avatar = AVATAR_LIST[selectedAvatarIndex] || AVATAR_LIST[0];
     const result = await emitAck('createRoom', { name, avatar });
     if (showError(result).ok) {
       activeCode = result.code;
@@ -1146,7 +1226,7 @@
     const code = String(codeOverride || (codeInput ? codeInput.value : draftRoomCode) || '').trim().toUpperCase();
     draftPlayerName = name;
     draftRoomCode = code;
-    const avatar = AVATAR_LIST[selectedAvatarIndex] || '🦊';
+    const avatar = AVATAR_LIST[selectedAvatarIndex] || AVATAR_LIST[0];
     const result = await emitAck('joinRoom', { name, code, avatar });
     if (showError(result).ok) {
       activeCode = result.code;
@@ -1195,21 +1275,21 @@
     if (action === 'prev-avatar') {
       selectedAvatarIndex = (selectedAvatarIndex - 1 + AVATAR_LIST.length) % AVATAR_LIST.length;
       const preview = document.getElementById('selected-avatar-preview');
-      if (preview) preview.textContent = AVATAR_LIST[selectedAvatarIndex];
+      if (preview) preview.innerHTML = renderAvatarImage(AVATAR_LIST[selectedAvatarIndex], 'Avatar selecionado');
       playTone(480, 0.05);
       return;
     }
     if (action === 'next-avatar') {
       selectedAvatarIndex = (selectedAvatarIndex + 1) % AVATAR_LIST.length;
       const preview = document.getElementById('selected-avatar-preview');
-      if (preview) preview.textContent = AVATAR_LIST[selectedAvatarIndex];
+      if (preview) preview.innerHTML = renderAvatarImage(AVATAR_LIST[selectedAvatarIndex], 'Avatar selecionado');
       playTone(560, 0.05);
       return;
     }
     if (action === 'toggle-sound') {
       soundEnabled = !soundEnabled;
       if (soundEnabled) playTone(660, 0.08);
-      button.textContent = soundEnabled ? '🔊' : '🔇';
+      button.innerHTML = uiIcon(soundEnabled ? 'volume' : 'volume-off', 21);
       button.classList.toggle('is-muted', !soundEnabled);
       showToast(soundEnabled ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.');
       return;

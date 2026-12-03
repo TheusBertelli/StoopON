@@ -2653,3 +2653,294 @@ body {
     max-height: min(390px, calc(100vh - 280px));
   }
 }
+
+
+/* ========================================================================
+   v1.2.0 — Ícones ilustrados, avatares PNG, animações e contenção do chat
+   ======================================================================== */
+.cartoon-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  overflow: visible;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.col-icon,
+.hex-btn-badge,
+.score-star,
+.stopots-crown-badge,
+.ribbon-circle-btn,
+.timer-clock-icon,
+.chat-send,
+.avatar-nav-btn,
+.stopots-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.col-icon .cartoon-icon { width: 19px; height: 19px; }
+.preview-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.preview-info > span { display: inline-flex; align-items: center; gap: 5px; }
+.preview-players > span { display: inline-flex; align-items: center; gap: 5px; }
+.preview-players .avatar-art { width: 20px; height: 20px; object-fit: contain; }
+.ribbon-circle-btn .cartoon-icon { width: 21px; height: 21px; }
+.avatar-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+.simple-avatar-circle {
+  width: 84px;
+  height: 84px;
+  padding: 5px;
+  overflow: hidden;
+  background: #241a3f;
+  border-color: var(--orange);
+  box-shadow: 0 3px 0 #100b18, inset 0 1px 0 rgba(255,248,232,.12);
+}
+.selected-avatar-art { display: block; width: 100%; height: 100%; }
+.selected-avatar-art .avatar-art { width: 100%; height: 100%; }
+.simple-avatar-row .avatar-nav-btn { border-color: #241735; background: linear-gradient(180deg, #fff0ce, #e7a77e); color: #241735; box-shadow: 0 3px 0 #100b18; }
+.stopots-player-card .player-avatar,
+.result-summary .player-avatar,
+.final-rank-row .player-avatar,
+.stop-alert-avatar {
+  overflow: hidden;
+  padding: 2px;
+}
+.stopots-player-card .player-avatar { width: 42px; height: 42px; flex-basis: 42px; }
+.result-summary .player-avatar { width: 34px; height: 34px; flex-basis: 34px; }
+.final-rank-row .player-avatar { width: 38px; height: 38px; flex-basis: 38px; }
+.stop-alert-avatar { width: 40px; height: 40px; }
+.stopots-score-pill .score-star { width: 18px; height: 18px; }
+.score-star .cartoon-icon { width: 15px; height: 15px; }
+.stopots-crown-badge .cartoon-icon { width: 17px; height: 17px; }
+.hex-btn-badge .cartoon-icon { width: 22px; height: 22px; }
+.guest-waiting-hex .cartoon-icon { width: 22px; height: 22px; }
+.timer-clock-icon .cartoon-icon { width: 17px; height: 17px; }
+.chat-send .cartoon-icon { width: 19px; height: 19px; }
+.avatar-nav-btn .cartoon-icon { width: 20px; height: 20px; }
+.chat-person { display: inline-flex; align-items: center; gap: 4px; }
+.chat-person .avatar-art { width: 18px; height: 18px; }
+
+/* O painel do chat limita o conteúdo à própria coluna, inclusive em telas estreitas. */
+.stopots-right-col {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0;
+  box-sizing: border-box;
+}
+.stopots-chat-stage {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.stopots-right-col .chat-list {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.stopots-chat-footer {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.stopots-sticker-bar {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(2px, .6vw, 5px);
+  padding: 5px;
+  overflow: hidden;
+}
+.sticker-face-btn {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  transform: none;
+}
+.sticker-face-btn:hover { transform: translateY(-2px); }
+.stopots-chat-form,
+.stopots-right-col .chat-form {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.stopots-right-col .chat-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+.stopots-right-col .chat-send { flex: 0 0 39px; min-width: 39px; }
+
+/* Transições curtas e táteis, sem bloom ou brilho difuso. */
+.stopots-player-card,
+.answer-field,
+.result-player,
+.review-answer-row,
+.sticker-face-btn,
+.stopots-yellow-hex-btn,
+.primary-btn,
+.secondary-btn,
+.outline-btn,
+.ribbon-circle-btn {
+  transition: transform .16s ease, border-color .16s ease, background-color .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.stopots-player-card:hover,
+.result-player:hover { transform: translateY(-1px); }
+.stopots-yellow-hex-btn:not(:disabled):active,
+.primary-btn:active,
+.secondary-btn:active,
+.outline-btn:active { transform: translateY(1px); }
+.home-card.simple-login-card { animation: homeCardArrival .36s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes homeCardArrival {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes scenePanelArrival {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sceneHeaderArrival {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sceneFooterArrival {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.room-wrap.scene-enter > .stopots-topbar { animation: sceneHeaderArrival .32s ease-out both; }
+.room-wrap.scene-enter .stopots-left-col { animation: scenePanelArrival .34s .025s ease-out both; }
+.room-wrap.scene-enter .stopots-center-col { animation: scenePanelArrival .36s .055s ease-out both; }
+.room-wrap.scene-enter .stopots-right-col { animation: scenePanelArrival .34s .085s ease-out both; }
+.room-wrap.scene-enter > .stopots-bottom-bar { animation: sceneFooterArrival .32s .11s ease-out both; }
+
+/* Animação de STOP: placa central, nome logo abaixo e fundo escurecido sem efeitos luminosos. */
+.room-wrap.stopots-board { position: relative; isolation: isolate; }
+.stop-announcement-overlay {
+  position: absolute;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: hidden;
+  border-radius: inherit;
+  background: rgba(17, 12, 26, .78);
+  pointer-events: auto;
+  animation: stopBackdropIn .22s ease-out both;
+}
+.stop-announcement-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 360px);
+  text-align: center;
+}
+.stop-announcement-sign {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: min(72vw, 330px);
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+  transform-origin: 50% 75%;
+  animation: stopSignPop .58s cubic-bezier(.18,.85,.28,1.28) both;
+}
+.stop-announcement-name {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-top: -3px;
+  color: var(--text);
+  text-shadow: 0 2px 0 #17101f;
+  animation: stopNameRise .38s .22s ease-out both;
+}
+.stop-announcement-name strong {
+  max-width: min(82vw, 340px);
+  overflow: hidden;
+  color: var(--yellow);
+  font-size: clamp(18px, 3vw, 25px);
+  font-weight: 1000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stop-announcement-name span {
+  color: #fff8e8;
+  font-size: clamp(13px, 2vw, 16px);
+  font-weight: 1000;
+  letter-spacing: 1.4px;
+}
+.stop-announcement-burst { position: absolute; inset: 4% 0 17%; pointer-events: none; }
+.stop-announcement-burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 34px;
+  border: 2px solid #17101f;
+  border-radius: 5px;
+  background: #fff8e8;
+  transform-origin: 50% 115px;
+  animation: stopBurstPop .35s .12s ease-out both;
+}
+.stop-announcement-burst i:nth-child(1) { transform: translate(-50%, -118px) rotate(0deg); }
+.stop-announcement-burst i:nth-child(2) { transform: translate(-50%, -118px) rotate(45deg); }
+.stop-announcement-burst i:nth-child(3) { transform: translate(-50%, -118px) rotate(90deg); }
+.stop-announcement-burst i:nth-child(4) { transform: translate(-50%, -118px) rotate(135deg); }
+.stop-announcement-burst i:nth-child(5) { transform: translate(-50%, -118px) rotate(180deg); }
+.stop-announcement-burst i:nth-child(6) { transform: translate(-50%, -118px) rotate(225deg); }
+.stop-announcement-burst i:nth-child(7) { transform: translate(-50%, -118px) rotate(270deg); }
+.stop-announcement-burst i:nth-child(8) { transform: translate(-50%, -118px) rotate(315deg); }
+@keyframes stopBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes stopSignPop {
+  0% { opacity: 0; transform: translateY(-28px) scale(.55) rotate(-7deg); }
+  72% { opacity: 1; transform: translateY(3px) scale(1.045) rotate(1deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+@keyframes stopBurstPop {
+  from { opacity: 0; scale: .45; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes stopNameRise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.stop-announcement-overlay.is-leaving { animation: stopBackdropOut .24s ease-in both; }
+@keyframes stopBackdropOut { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+@media (max-width: 780px) {
+  .stopots-right-col { min-height: 190px; }
+  .stopots-chat-stage { min-height: 62px; }
+  .stop-announcement-overlay { padding: 14px; }
+  .stop-announcement-sign { width: min(78vw, 280px); }
+}

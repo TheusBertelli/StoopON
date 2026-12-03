@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — Avatares ilustrados, ícones e animações
+- Substituídos os avatares emoji por nove personagens PNG enviados pelo usuário, compartilhados entre seleção, jogadores, chat e resultados.
+- Substituídos ícones decorativos da interface por SVGs cartoonescos próprios, mantendo os emojis apenas nas figurinhas e mensagens do chat.
+- Corrigido o dimensionamento do painel de chat, limitando lista, figurinhas e formulário à largura disponível, inclusive em telas menores.
+- Adicionada animação de STOP com placa ilustrada e nome do jogador logo abaixo, exibida ao entrar na fase de conferência quando alguém encerra a rodada.
+- Adicionadas transições suaves entre fases e interações com respeito à preferência de movimento reduzido do sistema.
+- Nenhuma regra de partida, validação, votação, pontuação ou sincronização foi alterada.
+- Atualizados os identificadores de versão e cache-busting para `1.2.0`.
+
+
 ## 1.1.1 — Correções de interface
 - Corrigido o desenho e removida a rotação da engrenagem no cabeçalho das configurações.
 - A lista de jogadores agora ocupa apenas a altura necessária, sem um bloco vazio excessivo abaixo dos participantes.

@@ -124,3 +124,8 @@ stop-online/
 ### Atualização 1.1.1
 
 Esta atualização corrige o alinhamento do ícone de configurações, o espaço excedente abaixo da lista de jogadores, a expansão vertical dos resultados e o posicionamento/cores das respostas na votação. A legenda “DENUNCIAR” foi removida, mantendo o indicador de aprovação “VALIDADO!”.
+
+
+### Atualização 1.2.0
+
+Esta atualização troca os avatares por nove personagens PNG enviados para o projeto, padroniza os ícones decorativos com SVGs cartoonescos, ajusta a contenção dos controles do chat e adiciona animação de STOP e transições entre as fases. Os emojis foram mantidos nas figurinhas e mensagens do chat. As regras multiplayer permanecem inalteradas.

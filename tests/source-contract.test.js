@@ -10,7 +10,7 @@ const [server, client, html, pkg] = await Promise.all([
 ]);
 
 test('host lobby exposes settings and a visible start action', () => {
-  assert.match(client, /app\.innerHTML = renderLobby\(\)/);
+  assert.match(client, /app\.innerHTML = renderLobby\(sceneChanged\)/);
   assert.match(client, /host-settings-panel/);
   assert.match(client, /data-action="start-game"/);
   assert.match(client, /data-setting="rounds"/);
@@ -58,10 +58,10 @@ test('review is category-by-category and sends small vote/chat progress events',
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.1\.1"/);
-  assert.match(html, /client\.js\?v=1\.1\.1/);
-  assert.match(html, /style\.css\?v=1\.1\.1/);
+test('page uses version 1.2.0 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.2\.0"/);
+  assert.match(html, /client\.js\?v=1\.2\.0/);
+  assert.match(html, /style\.css\?v=1\.2\.0/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -101,4 +101,30 @@ test('interface patch fixes gear, player sidebar, results overflow and vote pres
   assert.match(css, /\.stopots-vote-stage \{[\s\S]*?align-content: flex-start !important/);
   assert.match(css, /\.stopots-word-pill\.invalid\.selected \{[\s\S]*?#c4bde9/);
   assert.doesNotMatch(css, /caption-invalid/);
+});
+
+
+test('version 1.2.0 uses the nine supplied PNG avatars and matching server whitelist', async () => {
+  assert.match(client, /const AVATAR_LIST = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
+  assert.match(server, /const AVATARS = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
+  assert.match(client, /function renderAvatarImage\(avatar, alt = ''\)/);
+  assert.match(client, /function uiIcon\(name, size = 18/);
+});
+
+test('STOP announcement is rendered for a stopper and animated above the in-game board', () => {
+  assert.match(client, /nextState\.phase === 'review' \? nextState\.stoppedBy : null/);
+  assert.match(client, /function renderStopAnnouncement\(\)/);
+  assert.match(client, /<div class=\"stop-announcement-name\"><strong>\$\{escapeHtml\(stopper\.name\)\}<\/strong><span>GRITOU STOP!/);
+  assert.match(client, /\$\{renderStopAnnouncement\(\)\}/);
+  assert.match(client, /stopAnnouncementActive = true/);
+});
+
+test('chat footer is constrained to its column and scene transitions respect reduced motion', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.stopots-right-col \{[\s\S]*?overflow: hidden/);
+  assert.match(css, /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.stopots-right-col \.chat-input \{[\s\S]*?min-width: 0/);
+  assert.match(css, /\.room-wrap\.scene-enter \.stopots-center-col/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(html, /v=1\.2\.0/);
 });

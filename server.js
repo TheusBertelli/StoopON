@@ -29,7 +29,7 @@ const DEFAULT_CATEGORIES = [
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const RARE_LETTERS = new Set(['K', 'W', 'Y']);
 const DEFAULT_ALLOWED_LETTERS = ALPHABET.filter(letter => !RARE_LETTERS.has(letter));
-const AVATARS = ['🦊', '🐼', '🐸', '🐯', '🐙', '🦄', '🐵', '🐧', '🐨', '🐲', '🦁', '🐹', '🐻', '🐰', '🐱'];
+const AVATARS = ['bird.png', 'cat.png', 'chicken.png', 'dog-1.png', 'dog-2.png', 'dog.png', 'hamster.png', 'mouse-toy.png', 'poop.png'];
 const rooms = new Map();
 
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: 0 }));

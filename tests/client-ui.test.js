@@ -211,3 +211,30 @@ test('a new game clears previous round drafts even when the round number resets 
   h.trigger('roomState', rematch);
   assert.doesNotMatch(h.app.innerHTML, /value="Nina"/, 'a new game does not restore answers from the previous game');
 });
+
+
+test('STOP announcement appears with the name of the player who ended the round', () => {
+  const state = {
+    code: 'AB234', gameId: 'game-stop', phase: 'review', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 6, me: { id: 'player-a', name: 'Eu', avatar: 'bird.png' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 2, reviewDone: false },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 0, isHost: false, connected: true, filledCount: 2, reviewDone: false }
+    ],
+    settings: { rounds: 1, duration: 60, categories: ['Animal'], maxPlayers: 6, includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'B', roundEndsAt: null, answerSyncGraceUntil: 0,
+    reviewEndsAt: Date.now() + 60000, reviewDuration: 60, chat: [],
+    answerCards: [{ playerId: 'player-b', playerName: 'Bia', avatar: 'cat.png', category: 'Animal', value: 'Baleia', structuralValid: true, validVotes: 0, invalidVotes: 0, myVote: null }],
+    stoppedBy: { id: 'player-b', name: 'Bia', avatar: 'cat.png' }, lastRound: null, finalRanking: null
+  };
+  const harness = createClientHarness(state);
+  assert.match(harness.app.innerHTML, /stop-announcement-overlay/);
+  assert.match(harness.app.innerHTML, /<strong>Bia<\/strong><span>GRITOU STOP!/);
+  assert.match(harness.app.innerHTML, /stop-announcement-sign/);
+});
+
+test('home avatar selector renders supplied PNG art rather than a text emoji', () => {
+  const harness = createClientHarness();
+  assert.match(harness.app.innerHTML, /id="selected-avatar-preview"/);
+  assert.match(harness.app.innerHTML, /src="\/assets\/avatars\/bird\.png"/);
+});
