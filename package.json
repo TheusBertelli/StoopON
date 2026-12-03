@@ -1,6 +1,6 @@
 {
   "name": "stop-online",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "StoopON! — jogo de Stop / Adedonha multiplayer em tempo real para LAN e internet.",

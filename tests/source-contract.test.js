@@ -59,9 +59,9 @@ test('review is category-by-category and sends small vote/chat progress events',
 });
 
 test('page uses version 1.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.1\.0"/);
-  assert.match(html, /client\.js\?v=1\.1\.0/);
-  assert.match(html, /style\.css\?v=1\.1\.0/);
+  assert.match(pkg, /"version": "1\.1\.1"/);
+  assert.match(html, /client\.js\?v=1\.1\.1/);
+  assert.match(html, /style\.css\?v=1\.1\.1/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -86,4 +86,19 @@ test('review is category-by-category and finish requires all opponent answers to
 test('client disables STOP until every category has a non-empty answer', () => {
   assert.match(client, /const ready = filledCount === total/);
   assert.match(client, /data-action=\"stop-round\".*\$\{ready \? '' : 'disabled'\}/);
+});
+
+
+test('interface patch fixes gear, player sidebar, results overflow and vote presentation', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(client, /<svg viewBox="0 0 24 24" width="52" height="52"/);
+  assert.doesNotMatch(client, /DENUNCIAR|caption-invalid/);
+  assert.match(client, /Clique para marcar como inválida/);
+  assert.match(client, /Clique para marcar como válida/);
+  assert.match(css, /\.hex-gear-icon \{[\s\S]*?animation: none/);
+  assert.match(css, /\.stopots-left-col \{[\s\S]*?align-self: start;[\s\S]*?height: fit-content/);
+  assert.match(css, /\.stopots-result-list \{[\s\S]*?max-height:[\s\S]*?overflow-y: auto/);
+  assert.match(css, /\.stopots-vote-stage \{[\s\S]*?align-content: flex-start !important/);
+  assert.match(css, /\.stopots-word-pill\.invalid\.selected \{[\s\S]*?#c4bde9/);
+  assert.doesNotMatch(css, /caption-invalid/);
 });

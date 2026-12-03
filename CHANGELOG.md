@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 — Correções de interface
+- Corrigido o desenho e removida a rotação da engrenagem no cabeçalho das configurações.
+- A lista de jogadores agora ocupa apenas a altura necessária, sem um bloco vazio excessivo abaixo dos participantes.
+- O detalhamento dos pontos ganhou rolagem interna e altura limitada para não esticar todo o tabuleiro ao expandir os resultados.
+- A votação voltou a posicionar as respostas logo abaixo do título e restaurou o cartão lilás para respostas marcadas como inválidas.
+- Removida a legenda “DENUNCIAR”; o indicador “VALIDADO!” continua aparecendo quando uma resposta é aprovada.
+- Nenhuma regra de jogo, voto, cálculo de pontos ou sincronização foi alterada.
+- Atualizados os identificadores de versão e cache-busting para `1.1.1`.
+
 ## 1.1.0 — StoopON! / Sunset Game
 - Renomeada a identidade visível do jogo para **StoopON!** (marca, título e metadados da página).
 - Aplicada a paleta Sunset Game: roxo noite `#181124`, painel `#2b204e`, amarelo `#ffd000`, laranja `#ff6b35` e texto marfim `#fff8e8`.

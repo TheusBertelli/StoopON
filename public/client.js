@@ -381,9 +381,8 @@
 
     const centerHexInner = inLobby
       ? `<div class="hex-gear-icon" aria-hidden="true">
-          <svg viewBox="0 0 64 64" fill="none">
-            <path d="M27.5 6h9l1.8 6.9a21.5 21.5 0 0 1 5.3 3.1l6.8-2.1 4.5 7.8-5 5a21.8 21.8 0 0 1 0 6.2l5 5-4.5 7.8-6.8-2.1a21.5 21.5 0 0 1-5.3 3.1L36.5 58h-9l-1.8-6.9a21.5 21.5 0 0 1-5.3-3.1l-6.8 2.1-4.5-7.8 5-5a21.8 21.8 0 0 1 0-6.2l-5-5 4.5-7.8 6.8 2.1a21.5 21.5 0 0 1 5.3-3.1L27.5 6Z" fill="#FF6B35"/>
-            <circle cx="32" cy="32" r="10.5" fill="#181124"/>
+          <svg viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">
+            <path d="M19.14 12.94c.04-.31.06-.62.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54A.49.49 0 0 0 13.89 2h-3.78a.49.49 0 0 0-.49.42L9.26 4.96a7.28 7.28 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.62-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.2.36.29.61.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.78c.24 0 .45-.18.49-.42l.36-2.54a7.28 7.28 0 0 0 1.63-.94l2.39.96c.23.09.49-.01.61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" fill="#FF6B35"/>
           </svg>
         </div>`
       : `<div class="letter-tile"><strong>${escapeHtml(state.letter || '?')}</strong></div>`;
@@ -761,17 +760,16 @@
     btn.classList.toggle('invalid', !approved);
     btn.classList.add('selected');
     btn.title = approved
-      ? 'Clique para desaprovar (ficar cinza)'
-      : 'Clique para aprovar novamente (ficar verde)';
+      ? 'Clique para marcar como inválida'
+      : 'Clique para marcar como válida';
     const row = btn.closest?.('.review-answer-row');
     if (row) {
       row.classList.toggle('is-valid', approved);
       row.classList.toggle('is-invalid', !approved);
       const caption = row.querySelector?.('.stopots-pill-caption');
       if (caption) {
-        caption.innerHTML = approved
-          ? '<span class="caption-valid">VALIDADO!</span>'
-          : '<span class="caption-invalid"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2L14.5 13.5H1.5L8 2Z"/></svg> DENUNCIAR</span>';
+        caption.innerHTML = approved ? '<span class="caption-valid">VALIDADO!</span>' : '';
+        caption.hidden = !approved;
       }
     }
     return true;
@@ -827,13 +825,11 @@
               data-category="${escapeHtml(card.category)}"
               data-valid="${approved ? 'false' : 'true'}"
               ${voteInFlight ? 'disabled' : ''}
-              title="${approved ? 'Clique para desaprovar (ficar cinza)' : 'Clique para aprovar novamente (ficar verde)'}">
+              title="${approved ? 'Clique para marcar como inválida' : 'Clique para marcar como válida'}">
               <span class="review-answer-word">${escapeHtml(card.value)}</span>
             </button>
             <div class="stopots-pill-caption">
-              ${approved
-                ? '<span class="caption-valid">VALIDADO!</span>'
-                : `<span class="caption-invalid"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2L14.5 13.5H1.5L8 2Z"/></svg> DENUNCIAR</span>`}
+              ${approved ? '<span class="caption-valid">VALIDADO!</span>' : ''}
             </div>
           </article>`;
         }).join('') : '<div class="review-empty-category">Nenhuma resposta enviada nesta categoria.</div>'}

@@ -929,7 +929,14 @@ body {
   height: 52px;
   display: grid;
   place-items: center;
-  animation: gear-spin 18s linear infinite;
+  transform: none;
+  animation: none;
+}
+
+.hex-gear-icon svg {
+  display: block;
+  width: 52px;
+  height: 52px;
 }
 
 @keyframes gear-spin {
@@ -1674,7 +1681,7 @@ body {
   box-shadow: 0 4px 0 #1d7a58, inset 0 2px 0 rgba(255, 255, 255, 0.45) !important;
 }
 
-/* Palavra Desaprovada = Cinza/Lilás (DENUNCIAR / INVALIDADO) */
+/* Palavra reprovada = lilás */
 .stopots-word-pill.invalid.selected {
   background: linear-gradient(180deg, #a79bf2 0%, #8c7fd9 100%) !important;
   color: #1d1559 !important;
@@ -1713,13 +1720,6 @@ body {
   text-shadow: 0 1.5px 0 #140e45;
 }
 
-.caption-invalid {
-  color: #8f85de;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  text-decoration: underline;
-}
 
 /* Barra de Tempo Horizontal com Listras Diagonais Verdes */
 .stopots-timer-bar {
@@ -2523,7 +2523,6 @@ body {
   box-shadow: 0 3px 0 #87361f !important;
 }
 .caption-valid { color: var(--green); text-shadow: none; }
-.caption-invalid { color: #ff9b75; }
 
 /* Chat, mensagens e figurinhas */
 .stopots-chat-watermark { opacity: .12; }
@@ -2591,4 +2590,66 @@ body {
 @media (max-width: 780px) {
   .room-wrap.stopots-board { border-radius: 20px; padding: 12px !important; }
   .stopots-left-col, .stopots-center-col, .stopots-right-col { border-radius: 12px; }
+}
+
+
+/* ==========================================================================
+   v1.1.1 — Ajustes finos das telas de lobby, resultados e votação
+   ========================================================================== */
+
+/* A lista de participantes acompanha seu conteúdo em vez de herdar a altura do tabuleiro. */
+.stopots-left-col {
+  align-self: start;
+  height: fit-content;
+  min-height: 0;
+}
+.stopots-left-col .stopots-slots-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* O detalhamento dos pontos rola dentro do painel, sem alongar a página inteira. */
+.stopots-result-list {
+  max-height: min(430px, calc(100vh - 250px));
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 5px 3px 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.stopots-result-list .result-player {
+  flex: 0 0 auto;
+}
+.stopots-result-list .result-details {
+  max-height: clamp(160px, 28vh, 235px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* A resposta começa logo abaixo do título; não fica mais suspensa no centro do painel. */
+.stopots-vote-stage {
+  align-content: flex-start !important;
+  padding-top: 8px;
+}
+.stopots-word-pill.invalid.selected {
+  color: #211833 !important;
+  background: linear-gradient(180deg, #c4bde9 0%, #a79bdc 100%) !important;
+  border: 1.5px solid #62558f !important;
+  box-shadow: 0 3px 0 #554779 !important;
+}
+.stopots-pill-caption:empty,
+.stopots-pill-caption[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 780px) {
+  .stopots-left-col {
+    width: 100%;
+  }
+  .stopots-result-list {
+    max-height: min(390px, calc(100vh - 280px));
+  }
 }
