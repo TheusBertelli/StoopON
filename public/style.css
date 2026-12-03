@@ -2944,3 +2944,160 @@ body {
   .stop-announcement-overlay { padding: 14px; }
   .stop-announcement-sign { width: min(78vw, 280px); }
 }
+
+
+/* v1.3.0 — salas públicas e fluxo LAN */
+.public-room-actions {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 4px;
+}
+.simple-login-card .public-room-actions .arcade-create-btn,
+.simple-login-card .public-room-actions .public-rooms-toggle {
+  min-width: 0;
+  min-height: 47px;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.simple-login-card .public-room-actions .public-rooms-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 2px solid rgba(255, 107, 53, .7);
+  background: #35264e;
+  color: var(--text);
+  box-shadow: 0 3px 0 #1b142b;
+}
+.simple-login-card .public-room-actions .public-rooms-toggle.is-active {
+  border-color: rgba(255, 208, 0, .72);
+  background: #40304f;
+}
+.public-rooms-hint {
+  margin: 0;
+  color: #c4b8d4;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.public-rooms-panel {
+  display: grid;
+  max-height: 300px;
+  overflow-y: auto;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid rgba(255, 107, 53, .28);
+  border-radius: 13px;
+  background: #241a3f;
+  animation: publicRoomsArrival .2s ease both;
+}
+.public-rooms-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ffd000;
+  font-size: 10px;
+  font-weight: 1000;
+  letter-spacing: .7px;
+}
+.public-rooms-header > span {
+  color: #c4b8d4;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.public-rooms-refresh {
+  border: 0;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(255, 107, 53, .14);
+  color: #ff9a72;
+  font-size: 8px;
+  font-weight: 1000;
+  cursor: pointer;
+}
+.public-room-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid rgba(255, 248, 232, .1);
+  border-radius: 10px;
+  background: #302448;
+}
+.public-room-card.is-invited {
+  border-color: rgba(255, 208, 0, .75);
+  background: #3b2b4a;
+}
+.public-room-details {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.public-room-details strong {
+  overflow: hidden;
+  color: #fff8e8;
+  font-size: 11px;
+  font-weight: 1000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.public-room-details span {
+  color: #c4b8d4;
+  font-size: 8px;
+  font-weight: 700;
+}
+.public-room-join {
+  flex: 0 0 auto;
+  min-width: 66px;
+  min-height: 30px;
+  border: 1px solid #ff6b35;
+  border-radius: 8px;
+  padding: 5px 8px;
+  background: #ff6b35;
+  color: #241735;
+  font-size: 8px;
+  font-weight: 1000;
+  cursor: pointer;
+  transition: transform .14s ease, opacity .14s ease;
+}
+.public-room-join:not(:disabled):hover { transform: translateY(-1px); }
+.public-room-join:disabled {
+  border-color: rgba(255, 248, 232, .1);
+  background: #463957;
+  color: #b9adca;
+  cursor: not-allowed;
+}
+.public-rooms-empty {
+  margin: 0;
+  padding: 12px 8px;
+  color: #c4b8d4;
+  text-align: center;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.public-rooms-empty.is-error { color: #ff9a72; }
+.public-room-invite-banner {
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 208, 0, .42);
+  border-radius: 9px;
+  background: rgba(255, 208, 0, .08);
+  color: #ffe78a;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+@keyframes publicRoomsArrival {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 430px) {
+  .public-room-actions { grid-template-columns: 1fr; }
+  .public-room-details span { font-size: 8px; }
+}

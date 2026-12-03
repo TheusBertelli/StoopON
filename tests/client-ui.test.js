@@ -17,9 +17,17 @@ function createClientHarness(initialRoomState = null) {
     querySelectorAll() { return []; }
   };
   const toast = { textContent: '', classList: { add() {}, remove() {}, toggle() {} } };
+  const publicRoomsContainer = { innerHTML: '' };
+  const playerNameInput = { value: 'Jogador LAN' };
   const document = {
     activeElement: null,
-    getElementById(id) { return id === 'app' ? app : id === 'toast' ? toast : null; }
+    getElementById(id) {
+      if (id === 'app') return app;
+      if (id === 'toast') return toast;
+      if (id === 'public-rooms-container') return publicRoomsContainer;
+      if (id === 'player-name') return playerNameInput;
+      return null;
+    }
   };
   const socket = {
     id: 'player-a', connected: true,
@@ -41,9 +49,10 @@ function createClientHarness(initialRoomState = null) {
   const context = {
     io: () => socket,
     document,
-    window: { location: { origin: 'http://localhost:3000' } },
+    window: { location: { origin: 'http://localhost:3000', hostname: 'localhost', port: '3000', pathname: '/', search: '' }, history: { replaceState() {} } },
     navigator: { clipboard: { writeText: async () => {} } },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, rooms: [{ id: 'room-public-id', hostName: 'Ana', playerCount: 2, maxPlayers: 8, rounds: 8, categoryCount: 12, canJoin: true }] }) }),
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
     setInterval: () => 1,
@@ -52,7 +61,7 @@ function createClientHarness(initialRoomState = null) {
   vm.runInNewContext(clientSource, context);
   const trigger = (name, payload) => (socketHandlers[name] || []).forEach(handler => handler(structuredClone(payload)));
   if (initialRoomState) trigger('roomState', initialRoomState);
-  return { app, socketCalls, timers, trigger };
+  return { app, socketCalls, timers, trigger, publicRoomsContainer };
 }
 
 test('lobby renders host settings, saves categories and starts the round', async () => {
@@ -98,6 +107,7 @@ test('lobby renders host settings, saves categories and starts the round', async
     io: () => socket, document, window: { location: { origin: 'http://localhost:3000' } },
     navigator: { clipboard: { writeText: async () => {} } },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, rooms: [{ id: 'room-public-id', hostName: 'Ana', playerCount: 2, maxPlayers: 8, rounds: 8, categoryCount: 12, canJoin: true }] }) }),
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
     console, Date, Math, Map, Promise, JSON, String, Number, Boolean, Array, Object
   };
@@ -237,4 +247,29 @@ test('home avatar selector renders supplied PNG art rather than a text emoji', (
   const harness = createClientHarness();
   assert.match(harness.app.innerHTML, /id="selected-avatar-preview"/);
   assert.match(harness.app.innerHTML, /src="\/assets\/avatars\/bird\.png"/);
+});
+
+
+test('home screen uses create/search public rooms instead of a room code or preview', () => {
+  const h = createClientHarness();
+  assert.match(h.app.innerHTML, /data-action="create-room"/);
+  assert.match(h.app.innerHTML, /data-action="search-rooms"/);
+  assert.doesNotMatch(h.app.innerHTML, /room-code-input|Prévia|CÓDIGO DA SALA/);
+});
+
+test('public room browser loads rooms and joins by room identifier without a typed code', async () => {
+  const h = createClientHarness();
+  const searchButton = { dataset: { action: 'search-rooms' } };
+  await h.app.listeners.click({ target: { closest: () => searchButton } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.publicRoomsContainer.innerHTML, /SALAS PÚBLICAS/);
+  assert.match(h.publicRoomsContainer.innerHTML, /Ana/);
+  assert.match(h.publicRoomsContainer.innerHTML, /data-room-id="room-public-id"/);
+
+  const joinButton = { dataset: { action: 'join-public-room', roomId: 'room-public-id' } };
+  await h.app.listeners.click({ target: { closest: () => joinButton } });
+  const joinCall = h.socketCalls.find(call => call.name === 'joinRoom');
+  assert.equal(joinCall.payload.roomId, 'room-public-id');
+  assert.equal(joinCall.payload.name, 'Jogador LAN');
+  assert.equal(Object.hasOwn(joinCall.payload, 'code'), false);
 });

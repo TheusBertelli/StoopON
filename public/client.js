@@ -40,12 +40,28 @@
 
   let selectedAvatarIndex = 0;
   let draftPlayerName = '';
-  let draftRoomCode = '';
   let soundEnabled = true;
   let audioCtx = null;
   let savedSession = readSavedSession();
-  let activeCode = savedSession?.code || null;
-  let roomPreview = null;
+  let activeCode = null;
+  let publicRooms = [];
+  let roomBrowserOpen = false;
+  let publicRoomsLoading = false;
+  let publicRoomsError = '';
+  let lanInfo = null;
+  let pendingRoomId = (() => {
+    const query = String(window.location?.search || '').replace(/^\?/, '');
+    for (const entry of query.split('&')) {
+      if (!entry) continue;
+      const [key, value = ''] = entry.split('=');
+      try {
+        if (decodeURIComponent(key) === 'room') return decodeURIComponent(value.replace(/\+/g, ' ')).slice(0, 64);
+      } catch { /* ignore malformed query strings */ }
+    }
+    return '';
+  })();
+  roomBrowserOpen = Boolean(pendingRoomId);
+  activeCode = pendingRoomId ? null : (savedSession?.code || null);
   let toastTimer = null;
   let answerDrafts = Object.create(null);
   let answerDraftRoundKey = null;
@@ -298,8 +314,8 @@
     }
   }
 
-  function saveSession(code, token) {
-    savedSession = { code, token };
+  function saveSession(code, token, roomId = null) {
+    savedSession = { code, roomId, token };
     try { localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(savedSession)); } catch { /* storage may be disabled */ }
   }
 
@@ -374,7 +390,7 @@
         <div class="home-card simple-login-card">
           <header class="simple-login-header">
             ${renderLogoMark()}
-            <div id="connection-status" class="connection-status ${socket.connected ? 'is-online' : ''}">${socket.connected ? '● Conectado ao servidor' : '○ Conectando ao servidor...'}</div>
+            <div id="connection-status" class="connection-status ${socket.connected ? 'is-online' : ''}">${socket.connected ? '● Conectado ao servidor local' : '○ Conectando à rede local...'}</div>
           </header>
 
           <div class="simple-avatar-row">
@@ -390,47 +406,73 @@
             <input id="player-name" class="text-input" maxlength="20" autocomplete="nickname" value="${escapeHtml(draftPlayerName)}" placeholder="Digite seu apelido..." />
           </div>
 
-          <div class="home-actions">
+          <div class="home-actions public-room-actions">
             <button type="button" class="secondary-btn arcade-create-btn" data-action="create-room">＋ CRIAR SALA</button>
+            <button type="button" class="outline-btn public-rooms-toggle ${roomBrowserOpen ? 'is-active' : ''}" data-action="search-rooms">${roomBrowserOpen ? `${uiIcon('chevron-left', 17)} OCULTAR SALAS` : `${uiIcon('gamepad', 17)} PROCURAR SALAS`}</button>
           </div>
 
-          <div class="home-divider">ou entre com código</div>
-
-          <div class="simple-field-block">
-            <label class="field-label" for="room-code-input">CÓDIGO DA SALA</label>
-            <div class="join-row">
-              <input id="room-code-input" class="text-input code-input" maxlength="5" value="${escapeHtml(draftRoomCode)}" placeholder="ABCDE" autocomplete="off" />
-              <button type="button" class="outline-btn" data-action="preview-room">Prévia</button>
-              <button type="button" class="primary-btn" data-action="join-room">Entrar</button>
-            </div>
-          </div>
-
-          <div id="room-preview-container">${renderRoomPreview()}</div>
+          <div id="public-rooms-container">${renderPublicRooms()}</div>
         </div>
       </section>`;
   }
 
-  function renderRoomPreview() {
-    if (!roomPreview) {
-      return '<div class="preview-placeholder">Digite o código de 5 letras para entrar ou clique em <b>Prévia</b> para ver as regras da sala.</div>';
+  function renderPublicRooms() {
+    if (!roomBrowserOpen) {
+      return '<p class="public-rooms-hint">Crie uma sala ou procure partidas públicas abertas nesta rede local.</p>';
     }
-    const preview = roomPreview;
-    const isFull = preview.playerCount >= preview.maxPlayers;
-    return `<div class="room-preview-card">
-      <div class="preview-card-head"><div><span class="preview-eyebrow">SALA ENCONTRADA</span><strong>${escapeHtml(preview.code)}</strong></div><span class="preview-capacity">${preview.playerCount}/${preview.maxPlayers} jogadores</span></div>
-      <div class="preview-info"><span>${uiIcon('crown', 15)} Anfitrião: <b>${escapeHtml(preview.hostName)}</b></span><span>${uiIcon('target', 15)} ${preview.settings.rounds} rodadas · ${uiIcon('clock', 15)} ${durationLabel(preview.settings.duration)}</span></div>
-      <div class="preview-players">${preview.players.map(player => `<span>${renderAvatarImage(player.avatar)} ${escapeHtml(player.name)}</span>`).join('')}</div>
-      <div class="preview-categories"><span>CATEGORIAS (${preview.settings.categories.length})</span><div>${preview.settings.categories.map(category => `<i>${escapeHtml(category)}</i>`).join('')}</div></div>
-      <button type="button" class="primary-btn preview-join" data-action="join-preview" ${isFull ? 'disabled' : ''}>${isFull ? 'Sala lotada' : 'Entrar nesta sala →'}</button>
-      <button type="button" class="preview-cancel" data-action="clear-preview">Limpar prévia</button>
-    </div>`;
+    const inviteBanner = pendingRoomId
+      ? '<div class="public-room-invite-banner">Você recebeu um convite para uma sala. Entre usando seu apelido.</div>'
+      : '';
+    if (publicRoomsLoading && !publicRooms.length) {
+      return `${inviteBanner}<section class="public-rooms-panel"><div class="public-rooms-header"><strong>SALAS PÚBLICAS</strong><span>Procurando...</span></div><div class="public-rooms-empty">Buscando salas disponíveis nesta rede...</div></section>`;
+    }
+    const cards = publicRooms.map(room => {
+      const isInvited = pendingRoomId && room.id === pendingRoomId;
+      const canJoin = Boolean(room.canJoin);
+      const status = canJoin ? 'ENTRAR' : Number(room.reservedCount) >= Number(room.maxPlayers) ? 'LOTADA' : 'INDISPONÍVEL';
+      return `<article class="public-room-card ${isInvited ? 'is-invited' : ''}">
+        <div class="public-room-details">
+          <strong>${escapeHtml(room.hostName || 'Anfitrião')}</strong>
+          <span>${Number(room.playerCount) || 0} conectados · ${Number(room.reservedCount ?? room.playerCount) || 0}/${Number(room.maxPlayers) || 10} vagas · ${Number(room.rounds) || 8} rodadas</span>
+        </div>
+        <button type="button" class="public-room-join" data-action="join-public-room" data-room-id="${escapeHtml(room.id)}" ${canJoin ? '' : 'disabled'}>${status}</button>
+      </article>`;
+    }).join('');
+    return `${inviteBanner}<section class="public-rooms-panel">
+      <div class="public-rooms-header"><strong>SALAS PÚBLICAS</strong><button type="button" data-action="refresh-rooms" class="public-rooms-refresh">ATUALIZAR</button></div>
+      ${publicRoomsError ? `<p class="public-rooms-empty is-error">${escapeHtml(publicRoomsError)}</p>` : ''}
+      ${cards || `<p class="public-rooms-empty">${pendingRoomId ? 'A sala do convite não está mais disponível.' : 'Nenhuma sala aberta no momento. Crie uma e convide seus amigos!'}</p>`}
+    </section>`;
+  }
+
+  function renderPublicRoomsIntoDom() {
+    const container = document.getElementById('public-rooms-container');
+    if (container) container.innerHTML = renderPublicRooms();
+  }
+
+  async function loadPublicRooms(quiet = false) {
+    if (!roomBrowserOpen || state || (quiet && publicRoomsLoading)) return;
+    publicRoomsLoading = true;
+    if (!quiet) renderPublicRoomsIntoDom();
+    try {
+      const response = await fetch('/api/rooms', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Não foi possível consultar as salas desta rede.');
+      const result = await response.json();
+      publicRooms = Array.isArray(result.rooms) ? result.rooms : [];
+      publicRoomsError = '';
+    } catch (error) {
+      publicRoomsError = error?.message || 'Não foi possível consultar as salas desta rede.';
+    } finally {
+      publicRoomsLoading = false;
+      renderPublicRoomsIntoDom();
+    }
   }
 
   function renderTopbar() {
     const inLobby = state.phase === 'lobby';
     const leftRibbonContent = inLobby
       ? `<div class="ribbon-room-info">
-          <span class="ribbon-room-code">SALA ${escapeHtml(state.code)}</span>
+          <span class="ribbon-room-code">SALA PÚBLICA</span>
           <strong class="ribbon-room-title">CONFIGURAÇÕES</strong>
         </div>`
       : `<div class="ribbon-round-info">
@@ -467,7 +509,7 @@
         <div class="ribbon-wing ribbon-wing-right">
           <button type="button" class="ribbon-circle-btn" data-action="show-rules" title="Regras da sala">${uiIcon('info', 18)}</button>
           <button type="button" class="ribbon-circle-btn ${soundEnabled ? '' : 'is-muted'}" data-action="toggle-sound" title="Alternar som">${uiIcon(soundEnabled ? 'volume' : 'volume-off', 21)}</button>
-          <button type="button" class="ribbon-circle-btn" data-action="copy-invite" title="Compartilhar código da sala">
+          <button type="button" class="ribbon-circle-btn" data-action="copy-invite" title="Compartilhar sala pela rede local">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
               <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
@@ -1104,24 +1146,27 @@
   }
 
   setInterval(updateTimerDisplay, 250);
+  setInterval(() => { if (roomBrowserOpen && !state) loadPublicRooms(true); }, 5000);
 
   async function resumeSavedSession() {
     if (!savedSession || !socket.connected) return;
     activeCode = savedSession.code;
-    const result = await emitAck('resumeRoom', { code: savedSession.code, token: savedSession.token });
+    const result = await emitAck('resumeRoom', { roomId: savedSession.roomId, code: savedSession.code, token: savedSession.token });
     if (!result.ok) {
       clearSavedSession();
       activeCode = null;
-      showToast(result.error || 'Sua sessão expirou. Entre novamente pelo código da sala.');
+      showToast(result.error || 'Sua sessão expirou. Procure uma sala pública para entrar novamente.');
       if (!state) renderHome();
       return;
     }
     activeCode = result.code;
+    saveSession(result.code, result.token, result.roomId || savedSession.roomId);
   }
 
   let resumeAttemptedForSocket = null;
   socket.on('connect', async () => {
     updateConnectionStatus();
+    if (pendingRoomId) return;
     if (savedSession && resumeAttemptedForSocket !== socket.id) {
       resumeAttemptedForSocket = socket.id;
       await resumeSavedSession();
@@ -1131,6 +1176,10 @@
     resumeAttemptedForSocket = null;
     updateConnectionStatus();
     showToast('Conexão perdida. Tentando reconectar...');
+  });
+  socket.on('publicRoomsUpdated', rooms => {
+    publicRooms = Array.isArray(rooms) ? rooms : [];
+    if (roomBrowserOpen && !state) renderPublicRoomsIntoDom();
   });
   socket.on('roomState', nextState => {
     if (activeCode && nextState.code !== activeCode) return;
@@ -1197,43 +1246,76 @@
     const result = await emitAck('createRoom', { name, avatar });
     if (showError(result).ok) {
       activeCode = result.code;
-      saveSession(result.code, result.token);
+      saveSession(result.code, result.token, result.roomId);
       playTone(580, 0.1, 'sine', 0.05);
-      showToast(`Sala ${result.code} criada! Compartilhe o código.`);
+      showToast('Sala criada! Ela já está disponível nas salas públicas desta rede.');
     }
   }
 
-  async function previewRoom() {
-    const codeInput = document.getElementById('room-code-input');
-    const code = (codeInput ? codeInput.value : draftRoomCode).trim().toUpperCase();
-    draftRoomCode = code;
-    if (!code || code.length !== 5) return showToast('Digite o código de 5 caracteres da sala.');
-    const result = await emitAck('previewRoom', { code });
-    if (!showError(result).ok) {
-      roomPreview = null;
-    } else {
-      roomPreview = result.preview;
-      showToast(`Sala ${roomPreview.code} encontrada. Confira os detalhes antes de entrar.`);
-    }
-    const container = document.getElementById('room-preview-container');
-    if (container) container.innerHTML = renderRoomPreview();
-  }
-
-  async function joinRoom(codeOverride = null) {
+  async function joinPublicRoom(roomId) {
     const nameInput = document.getElementById('player-name');
-    const codeInput = document.getElementById('room-code-input');
     const name = (nameInput ? nameInput.value : draftPlayerName).trim();
-    const code = String(codeOverride || (codeInput ? codeInput.value : draftRoomCode) || '').trim().toUpperCase();
     draftPlayerName = name;
-    draftRoomCode = code;
+    if (!roomId) return showToast('Selecione uma sala pública para entrar.');
     const avatar = AVATAR_LIST[selectedAvatarIndex] || AVATAR_LIST[0];
-    const result = await emitAck('joinRoom', { name, code, avatar });
+    const result = await emitAck('joinRoom', { roomId, name, avatar });
     if (showError(result).ok) {
       activeCode = result.code;
-      saveSession(result.code, result.token);
-      roomPreview = null;
+      saveSession(result.code, result.token, result.roomId || roomId);
+      pendingRoomId = '';
+      roomBrowserOpen = false;
+      try { window.history?.replaceState?.({}, '', window.location.pathname || '/'); } catch { /* ignore history restrictions */ }
       playTone(540, 0.1, 'sine', 0.05);
-      showToast(`Você entrou na sala ${result.code}.`);
+      showToast('Você entrou na sala!');
+    }
+  }
+
+  async function copyTextToClipboard(value) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch { /* LAN pages over HTTP may not have Clipboard API permission */ }
+    const field = document.createElement('textarea');
+    field.value = value;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try { copied = Boolean(document.execCommand('copy')); } finally { field.remove(); }
+    if (!copied) throw new Error('O navegador não permitiu copiar o link.');
+    return true;
+  }
+
+  async function loadLanInfo() {
+    try {
+      const response = await fetch('/api/lan-info', { cache: 'no-store' });
+      if (!response.ok) throw new Error('LAN info unavailable');
+      lanInfo = await response.json();
+      return lanInfo;
+    } catch {
+      lanInfo = null;
+      return null;
+    }
+  }
+
+  async function copyRoomInvite() {
+    if (!state?.roomId) return showToast('Não foi possível identificar esta sala.');
+    const info = lanInfo || await loadLanInfo();
+    try {
+      const host = info?.address || String(window.location?.hostname || '').replace(/^\[|\]$/g, '');
+      const port = Number(info?.port) || Number(window.location?.port) || 3000;
+      if (!host || ['localhost', '127.0.0.1', '::1'].includes(host)) {
+        throw new Error('Não foi possível detectar o IP local deste computador. Verifique a conexão Wi-Fi/Ethernet.');
+      }
+      const invite = `http://${host}:${port}/?room=${encodeURIComponent(state.roomId)}`;
+      await copyTextToClipboard(invite);
+      showToast('Link da sala copiado! Envie para quem vai jogar na mesma rede.');
+    } catch (error) {
+      showToast(error?.message || 'Não foi possível copiar o link da sala.');
     }
   }
 
@@ -1342,40 +1424,22 @@
       return saveSettings({ categories: state.settings.categories.slice(0, 3) });
     }
     if (action === 'create-room' || action === 'quick-create') return createRoom();
-    if (action === 'join-room') return joinRoom();
-    if (action === 'preview-room') return previewRoom();
-    if (action === 'join-preview') return roomPreview ? joinRoom(roomPreview.code) : showToast('Faça a prévia da sala novamente.');
-    if (action === 'clear-preview') {
-      roomPreview = null;
-      const container = document.getElementById('room-preview-container');
-      if (container) container.innerHTML = renderRoomPreview();
+    if (action === 'search-rooms') {
+      roomBrowserOpen = !roomBrowserOpen;
+      button.innerHTML = roomBrowserOpen ? `${uiIcon('chevron-left', 17)} OCULTAR SALAS` : `${uiIcon('gamepad', 17)} PROCURAR SALAS`;
+      button.classList?.toggle('is-active', roomBrowserOpen);
+      if (roomBrowserOpen) loadPublicRooms();
+      else renderPublicRoomsIntoDom();
       return;
     }
-    if (action === 'copy-code') {
-      try {
-        await navigator.clipboard.writeText(state.code);
-        showToast('Código copiado!');
-      } catch {
-        showToast(`Código da sala: ${state.code}`);
-      }
-      return;
-    }
-    if (action === 'copy-invite') {
-      const invite = `${window.location.origin}\nCódigo da sala: ${state.code}`;
-      try {
-        await navigator.clipboard.writeText(invite);
-        showToast('Endereço e código da sala copiados!');
-      } catch {
-        showToast(`Acesse ${window.location.origin} e use o código ${state.code}.`);
-      }
-      return;
-    }
+    if (action === 'refresh-rooms') return loadPublicRooms();
+    if (action === 'join-public-room') return joinPublicRoom(button.dataset.roomId);
+    if (action === 'copy-invite') return copyRoomInvite();
     if (action === 'leave-room') {
       const code = activeCode;
       socket.emit('leaveRoom', { code });
       activeCode = null;
       clearSavedSession();
-      roomPreview = null;
       state = null;
       renderHome();
       updateConnectionStatus();
@@ -1511,14 +1575,6 @@
     if (event.target.id === 'player-name') {
       draftPlayerName = event.target.value;
     }
-    if (event.target.id === 'room-code-input') {
-      draftRoomCode = event.target.value;
-      if (roomPreview && event.target.value.trim().toUpperCase() !== roomPreview.code) {
-        roomPreview = null;
-        const container = document.getElementById('room-preview-container');
-        if (container) container.innerHTML = renderRoomPreview();
-      }
-    }
     const input = event.target.closest('[data-answer-category]');
     if (!input || state?.phase !== 'playing') return;
     const category = input.dataset.answerCategory;
@@ -1559,7 +1615,6 @@
   });
 
   app.addEventListener('keydown', event => {
-    if (event.target.id === 'room-code-input' && event.key === 'Enter') joinRoom();
     if (event.target.id === 'player-name' && event.key === 'Enter') createRoom();
     if (event.target.matches('[data-answer-category]') && event.key === 'Enter') {
       event.preventDefault();
@@ -1570,6 +1625,10 @@
     }
   });
 
-  if (!state) renderHome();
+  if (!state) {
+    renderHome();
+    loadLanInfo();
+    if (pendingRoomId) loadPublicRooms();
+  }
   updateConnectionStatus();
 })();

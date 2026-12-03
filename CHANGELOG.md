@@ -33,3 +33,29 @@
 - Lobby e configuração de partidas, rodadas com letra sorteada, preenchimento de categorias e encerramento por STOP.
 - Conferência das respostas, votação, cálculo de pontuação, resultados e ranking.
 - Chat em tempo real e suporte à reconexão de jogadores.
+
+
+### Atualização 1.3.0
+
+- Substitui entrada por código e prévia por salas públicas no servidor LAN atual.
+- Adiciona listagem/atualização das salas disponíveis e entrada direta por identificador de convite.
+- Gera links de convite com IP local, porta do anfitrião e destino da sala.
+- Adiciona endpoint de informações LAN e rota de listagem das salas públicas.
+- Mantém identificador de sala e token de sessão para recuperação/reconexão sem exigir código do jogador.
+- Atualiza a documentação para operação em rede local, sem servidor central na internet.
+
+
+### Atualização 1.3.1
+
+- Ajustada a inicialização HTTP para usar o endereço não especificado do sistema, com suporte dual-stack quando disponível, atendendo localhost por IPv4/IPv6 e mantendo o acesso LAN IPv4.
+- Adicionadas mensagens claras para porta ocupada ou permissão de bind negada.
+- Criado inicializador Windows que verifica Node.js, instala dependências quando necessário, aguarda o health-check e abre o jogo automaticamente em `127.0.0.1`.
+- Documentado que o acesso local não requer regra de firewall, enquanto conexões recebidas pela LAN continuam sujeitas às permissões do sistema e da rede.
+
+
+### Atualização 1.3.2
+
+- Restaurado o bind explícito em `0.0.0.0`, garantindo que o servidor escute em todas as interfaces IPv4, incluindo loopback e a interface LAN.
+- Mantida a exibição dos endereços IPv4 locais para que outros dispositivos usem o IP do anfitrião na mesma porta.
+- O endpoint `/health` informa a versão ativa e o inicializador identifica instâncias antigas para evitar reutilizá-las por engano.
+- Atualizados os identificadores de versão e cache-busting para `1.3.2`.

@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -16,6 +17,7 @@ const io = new Server(httpServer, {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
+const APP_VERSION = '1.3.2';
 const MAX_PLAYERS = 50;
 const MAX_LOBBY_CATEGORIES = 16;
 const MAX_MATCH_CATEGORIES = 12;
@@ -41,7 +43,20 @@ app.use(express.static(path.join(__dirname, 'public'), {
     if (/\.(?:html|js|css|svg)$/.test(filePath)) res.setHeader('Cache-Control', 'no-store, max-age=0');
   }
 }));
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'stop-online', rooms: rooms.size }));
+app.get('/health', (_req, res) => res.json({ ok: true, service: 'stoopon-lan', version: APP_VERSION, rooms: rooms.size }));
+app.get('/api/rooms', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.json({ ok: true, rooms: getPublicRooms() });
+});
+app.get('/api/lan-info', (req, res) => {
+  const addresses = getLanAddresses();
+  const requestedHost = String(req.hostname || '').replace(/^\[|\]$/g, '');
+  const address = addresses.includes(requestedHost)
+    ? requestedHost
+    : addresses[0] || (requestedHost && !['localhost', '127.0.0.1', '::1'].includes(requestedHost) ? requestedHost : '');
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.json({ ok: true, addresses, address, port: httpServer.address()?.port || PORT });
+});
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/socket.io/')) return next();
   res.setHeader('Cache-Control', 'no-store, max-age=0');
@@ -82,6 +97,57 @@ function shuffle(items) {
   return result;
 }
 
+function getLanAddresses() {
+  const addresses = [];
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries || []) {
+      if ((entry.family === 'IPv4' || entry.family === 4) && !entry.internal && entry.address) addresses.push(entry.address);
+    }
+  }
+  const priority = address => {
+    const parts = address.split('.').map(Number);
+    if (parts[0] === 192 && parts[1] === 168) return 0;
+    if (parts[0] === 10) return 1;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return 2;
+    return 3;
+  };
+  return [...new Set(addresses)].sort((a, b) => priority(a) - priority(b));
+}
+
+function getPublicRooms() {
+  return [...rooms.values()]
+    .filter(room => room.phase === 'lobby')
+    .map(room => {
+      const host = room.players.find(player => player.id === room.hostId);
+      const playerCount = room.players.filter(player => player.connected !== false).length;
+      const maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
+      const hostConnected = Boolean(host && host.connected !== false);
+      return {
+        id: room.id,
+        hostName: host?.name || 'Anfitrião',
+        playerCount,
+        reservedCount: room.players.length,
+        maxPlayers,
+        rounds: room.settings.rounds,
+        duration: room.settings.duration,
+        categoryCount: room.settings.categories.length,
+        createdAt: room.createdAt,
+        canJoin: hostConnected && room.players.length < maxPlayers
+      };
+    })
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+function broadcastPublicRooms() {
+  io.emit('publicRoomsUpdated', getPublicRooms());
+}
+
+function findRoomById(roomId) {
+  if (!roomId) return null;
+  for (const room of rooms.values()) if (room.id === roomId) return room;
+  return null;
+}
+
 function makeCode() {
   let code;
   do {
@@ -109,6 +175,7 @@ function makeRoom(hostSocket, name, preferredAvatar = null) {
   const player = makePlayer(hostSocket.id, name, true, preferredAvatar);
   const initialSettings = defaultSettings();
   const room = {
+    id: randomUUID(),
     code,
     gameId: randomUUID(),
     hostId: hostSocket.id,
@@ -226,6 +293,7 @@ function roomSnapshot(room, viewerId) {
   const effectiveMaxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
 
   return {
+    roomId: room.id,
     code: room.code,
     gameId: room.gameId,
     phase: room.phase,
@@ -319,6 +387,7 @@ function startRound(room) {
   // A half-second grace lets the last debounced input batch reach the server at zero.
   room.timer = setTimeout(() => endRound(room, 'tempo'), room.settings.duration * 1000 + 500);
   broadcastRoom(room);
+  broadcastPublicRooms();
 }
 
 function initializeDefaultReviewVotes(room) {
@@ -526,11 +595,13 @@ function removePlayer(room, socketId) {
   if (!room.players.length) {
     clearRoomTimer(room);
     rooms.delete(room.code);
+    broadcastPublicRooms();
     return;
   }
   const connected = room.players.filter(item => item.connected !== false);
   if (room.phase === 'review' && connected.every(item => item.reviewDone)) finishRound(room);
   else broadcastRoom(room);
+  broadcastPublicRooms();
 }
 
 function markPlayerDisconnected(room, socketId) {
@@ -539,6 +610,7 @@ function markPlayerDisconnected(room, socketId) {
   player.connected = false;
   addChat(room, `${player.name} perdeu a conexão. A vaga ficará reservada por 45 segundos.`, true);
   broadcastRoom(room);
+  broadcastPublicRooms();
   player.disconnectTimer = setTimeout(() => {
     const current = room.players.find(item => item.sessionToken === player.sessionToken);
     if (current && !current.connected) removePlayer(room, current.id);
@@ -578,11 +650,12 @@ function migratePlayerIdentity(room, oldId, newId) {
 io.on('connection', socket => {
   socket.on('resumeRoom', (payload = {}, callback = () => {}) => {
     const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const roomId = cleanText(payload.roomId, 64);
     const token = cleanText(payload.token, 80);
-    const room = rooms.get(code);
-    if (!room || !token) return callback({ ok: false, error: 'Não foi possível recuperar essa sala. Crie ou entre em uma sala novamente.' });
+    const room = roomId ? findRoomById(roomId) : rooms.get(code);
+    if (!room || !token) return callback({ ok: false, error: 'Não foi possível recuperar essa sala. Procure uma sala pública e entre novamente.' });
     const player = room.players.find(item => item.sessionToken === token);
-    if (!player) return callback({ ok: false, error: 'Sua sessão não está mais na sala. Entre novamente com o código.' });
+    if (!player) return callback({ ok: false, error: 'Sua sessão não está mais na sala. Procure uma sala pública e entre novamente.' });
     const previousId = player.id;
     if (previousId !== socket.id) io.sockets.sockets.get(previousId)?.disconnect(true);
     if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
@@ -592,8 +665,9 @@ io.on('connection', socket => {
     migratePlayerIdentity(room, previousId, socket.id);
     socket.join(room.code);
     addChat(room, `${player.name} voltou à sala.`, true);
-    callback({ ok: true, code: room.code, token: player.sessionToken });
+    callback({ ok: true, code: room.code, roomId: room.id, token: player.sessionToken });
     broadcastRoom(room);
+    broadcastPublicRooms();
   });
 
   socket.on('createRoom', (payload = {}, callback = () => {}) => {
@@ -601,45 +675,18 @@ io.on('connection', socket => {
     if (!name) return callback({ ok: false, error: 'Digite seu apelido para continuar.' });
     const room = makeRoom(socket, name, cleanText(payload.avatar, 8));
     socket.join(room.code);
-    callback({ ok: true, code: room.code, token: room.players[0].sessionToken });
+    callback({ ok: true, code: room.code, roomId: room.id, token: room.players[0].sessionToken });
     broadcastRoom(room);
-  });
-
-  socket.on('previewRoom', (payload = {}, callback = () => {}) => {
-    const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
-    const room = rooms.get(code);
-    if (!room) return callback({ ok: false, error: 'Sala não encontrada. Confira o código ou peça ao anfitrião para criar outra.' });
-    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Essa partida já começou. Peça ao anfitrião para aguardar a próxima sala.' });
-    const roomMax = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
-    callback({
-      ok: true,
-      preview: {
-        code: room.code,
-        hostName: room.players.find(player => player.id === room.hostId)?.name ?? 'Anfitrião',
-        playerCount: room.players.filter(player => player.connected !== false).length,
-        maxPlayers: roomMax,
-        players: room.players.filter(player => player.connected !== false).map(player => ({ name: player.name, avatar: player.avatar, isHost: player.id === room.hostId })),
-        settings: {
-          rounds: room.settings.rounds,
-          duration: room.settings.duration,
-          maxPlayers: roomMax,
-          stopMode: room.settings.stopMode || 'padrao',
-          categories: [...room.settings.categories],
-          allowedLetters: [...getRoomLetterPool(room)],
-          includeRareLetters: room.settings.includeRareLetters,
-          compoundWords: room.settings.compoundWords,
-          noRepeatWords: room.settings.noRepeatWords
-        }
-      }
-    });
+    broadcastPublicRooms();
   });
 
   socket.on('joinRoom', (payload = {}, callback = () => {}) => {
     const code = cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase();
+    const roomId = cleanText(payload.roomId, 64);
     const name = cleanText(payload.name, 20);
-    const room = rooms.get(code);
+    const room = roomId ? findRoomById(roomId) : rooms.get(code);
     if (!name) return callback({ ok: false, error: 'Digite seu apelido para continuar.' });
-    if (!room) return callback({ ok: false, error: 'Sala não encontrada. Confira o código.' });
+    if (!room) return callback({ ok: false, error: 'Essa sala pública não está mais disponível.' });
     const roomMax = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
     if (room.players.length >= roomMax) return callback({ ok: false, error: 'Essa sala já está cheia.' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Essa partida já começou. Entre em outra sala.' });
@@ -647,8 +694,9 @@ io.on('connection', socket => {
     room.players.push(player);
     socket.join(room.code);
     addChat(room, `${name} entrou na sala.`, true);
-    callback({ ok: true, code: room.code, token: player.sessionToken });
+    callback({ ok: true, code: room.code, roomId: room.id, token: player.sessionToken });
     broadcastRoom(room);
+    broadcastPublicRooms();
   });
 
   socket.on('updateSettings', (payload = {}, callback = () => {}) => {
@@ -661,6 +709,7 @@ io.on('connection', socket => {
     room.letterQueue = [];
     callback({ ok: true });
     broadcastRoom(room);
+    broadcastPublicRooms();
   });
 
   socket.on('startGame', (payload = {}, callback = () => {}) => {
@@ -865,7 +914,32 @@ io.on('connection', socket => {
   });
 });
 
+// Escuta explicitamente em todas as interfaces IPv4.
+// Isso mantém o loopback (127.0.0.1) e permite que outros dispositivos
+// alcancem o mesmo servidor pelo IP LAN do computador anfitrião.
+httpServer.on('error', error => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`\nA porta ${PORT} já está em uso. Feche outra instância do StoopON! ou defina PORT=3001 e tente novamente.\n`);
+  } else if (error.code === 'EACCES') {
+    console.error(`\nO sistema não permitiu abrir a porta ${PORT}. Escolha outra porta acima de 1024.\n`);
+  } else {
+    console.error('Não foi possível iniciar o servidor StoopON!:', error);
+  }
+  process.exitCode = 1;
+});
+
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🎯 StoopON! rodando em http://localhost:${PORT}`);
-  console.log('Para jogar pela rede local, use o IP deste computador.\n');
+  const addressInfo = httpServer.address();
+  const activePort = typeof addressInfo === 'object' && addressInfo ? addressInfo.port : PORT;
+  console.log(`\n🎯 StoopON! iniciado com sucesso.`);
+  console.log(`Acesso neste computador: http://127.0.0.1:${activePort}`);
+  console.log(`Verificação do servidor: http://127.0.0.1:${activePort}/health`);
+  const lanAddresses = getLanAddresses();
+  if (lanAddresses.length) {
+    console.log('Endereços para outros dispositivos da rede local:');
+    for (const address of lanAddresses) console.log(`  http://${address}:${activePort}`);
+  } else {
+    console.log('Nenhum endereço IPv4 LAN foi detectado; verifique sua conexão de rede.');
+  }
+  console.log('Mantenha esta janela aberta durante a partida.\n');
 });
