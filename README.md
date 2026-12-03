@@ -1,4 +1,4 @@
-# Stop! Online 1.7.0 — multiplayer LAN e internet
+# Stop! Online 1.0.0 — multiplayer LAN e internet
 
 Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. Não exige cadastro ou banco de dados: as salas ficam na memória do servidor enquanto ele estiver ligado.
 
