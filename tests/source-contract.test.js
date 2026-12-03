@@ -59,10 +59,10 @@ test('review shows one shared category at a time and the server broadcasts vote 
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.5.0 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.5\.0"/);
-  assert.match(html, /client\.js\?v=1\.5\.0/);
-  assert.match(html, /style\.css\?v=1\.5\.0/);
+test('page uses version 1.5.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.5\.1"/);
+  assert.match(html, /client\.js\?v=1\.5\.1/);
+  assert.match(html, /style\.css\?v=1\.5\.1/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -104,7 +104,7 @@ test('interface patch fixes gear, player sidebar, results overflow and vote pres
 });
 
 
-test('version 1.5.0 retains the nine supplied PNG avatars and matching server whitelist', async () => {
+test('version 1.5.1 retains the nine supplied PNG avatars and matching server whitelist', async () => {
   assert.match(client, /const AVATAR_LIST = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(server, /const AVATARS = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(client, /function renderAvatarImage\(avatar, alt = ''\)/);
@@ -127,8 +127,12 @@ test('chat footer is constrained to its column and scene transitions respect red
   assert.match(css, /\.room-wrap\.scene-enter \.stopots-center-col/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /\.stopots-chat-footer \{[\s\S]*?flex: 0 0 auto/);
+  assert.match(css, /\.stopots-chat-stage \{[\s\S]*?max-height: min\(355px, calc\(100vh - 260px\)\)[\s\S]*?contain: size layout paint/);
+  assert.match(css, /\.stopots-right-col \.chat-list \{[\s\S]*?flex: 1 1 0%[\s\S]*?height: 0[\s\S]*?overflow-y: auto/);
+  assert.match(css, /\.stopots-right-col \.chat-list > \* \{[\s\S]*?flex: 0 0 auto/);
+  assert.match(css, /@media \(max-width: 1040px\)[\s\S]*?\.stopots-chat-stage \{ max-height: 150px; \}/);
   assert.match(css, /\.round-reveal-wheel-face/);
-  assert.match(html, /v=1\.5\.0/);
+  assert.match(html, /v=1\.5\.1/);
 });
 
 
@@ -166,7 +170,7 @@ test('Windows launcher waits for the local health endpoint before opening the ga
   assert.match(launcher, /node_modules\\express\\package\.json/);
   assert.match(launcher, /process\.versions\.node/);
   assert.match(launcher, /Invoke-RestMethod 'http:\/\/127\.0\.0\.1:%PORT%\/health'/);
-  assert.match(launcher, /r\.version -eq '1\.5\.0'/);
+  assert.match(launcher, /r\.version -eq '1\.5\.1'/);
   assert.match(launcher, /instancia antiga do StoopON!/);
   assert.match(launcher, /start \"\" \"http:\/\/127\.0\.0\.1:%PORT%\"/);
 });

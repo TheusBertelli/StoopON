@@ -1,3 +1,9 @@
+## 1.5.1 — Correção definitiva do dimensionamento do chat
+
+- Limitada a altura da área de mensagens para que o conteúdo não aumente a altura intrínseca da coluna nem do tabuleiro.
+- A lista agora usa rolagem interna com flex-basis zero, enquanto o rodapé de figurinhas e envio permanece fixo.
+- Adicionados limites específicos para tablet e celular e contenção de mensagens muito longas.
+
 ## 1.5.0 — Avanço por prontidão, roleta de letras e ajustes de ritmo
 
 - Adicionado botão AVANÇAR na conferência: cada jogador marca quando terminou de votar e a categoria muda para todos assim que todos os jogadores conectados estiverem prontos.

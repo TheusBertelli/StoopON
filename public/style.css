@@ -2738,20 +2738,43 @@ body {
   box-sizing: border-box;
 }
 .stopots-chat-stage {
-  flex: 1 1 auto;
+  /* The message area must never contribute an unlimited intrinsic height to the grid. */
+  flex: 1 1 0%;
   width: 100%;
   min-width: 0;
   min-height: 0;
   max-width: 100%;
+  max-height: min(355px, calc(100vh - 260px));
   overflow: hidden;
+  contain: size layout paint;
 }
 .stopots-right-col .chat-list {
+  /* A zero flex-basis lets this list shrink inside the bounded stage; its contents scroll. */
+  flex: 1 1 0%;
   width: 100%;
+  height: 0;
   min-width: 0;
   min-height: 0;
-  max-height: none;
+  max-height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.stopots-right-col .chat-list > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-message {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.stop-alert-body {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
 .stopots-chat-footer {
@@ -2759,6 +2782,7 @@ body {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  max-height: 110px;
   overflow: hidden;
 }
 .stopots-sticker-bar {
@@ -2938,9 +2962,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+@media (max-width: 1040px) {
+  .stopots-chat-stage { max-height: 150px; }
+  .stopots-right-col .chat-list { max-height: 100%; }
+}
 @media (max-width: 780px) {
   .stopots-right-col { min-height: 190px; }
-  .stopots-chat-stage { min-height: 62px; }
+  .stopots-chat-stage { min-height: 62px; max-height: 105px; }
+  .stopots-chat-footer { max-height: 110px; }
+  .stopots-right-col .chat-list { max-height: 100%; }
   .stop-announcement-overlay { padding: 14px; }
   .stop-announcement-sign { width: min(78vw, 280px); }
 }

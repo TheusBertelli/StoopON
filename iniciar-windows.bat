@@ -38,7 +38,7 @@ if not exist "node_modules\express\package.json" (
 rem Detecta uma instancia ativa e evita reutilizar silenciosamente uma versao antiga.
 set RUNNING_VERSION=
 for /f %%V in ('powershell -NoProfile -Command "try { $r=Invoke-RestMethod 'http://127.0.0.1:%PORT%/health' -TimeoutSec 2; if($r.service -eq 'stoopon-lan'){if($r.version){$r.version}else{'legacy'}} } catch {}"') do set RUNNING_VERSION=%%V
-if "%RUNNING_VERSION%"=="1.5.0" goto already_running
+if "%RUNNING_VERSION%"=="1.5.1" goto already_running
 if defined RUNNING_VERSION (
   echo Ja existe uma instancia antiga do StoopON! em execucao: %RUNNING_VERSION%.
   echo Feche a janela antiga do servidor e execute este inicializador novamente.
@@ -51,7 +51,7 @@ start "StoopON! - Servidor LAN" cmd /k "cd /d ""%~dp0"" && npm start"
 
 set ATTEMPT=0
 :wait_server
-powershell -NoProfile -Command "try { $r=Invoke-RestMethod 'http://127.0.0.1:%PORT%/health' -TimeoutSec 1; if($r.service -eq 'stoopon-lan' -and $r.version -eq '1.5.0'){exit 0} } catch {}; exit 1" >nul 2>nul
+powershell -NoProfile -Command "try { $r=Invoke-RestMethod 'http://127.0.0.1:%PORT%/health' -TimeoutSec 1; if($r.service -eq 'stoopon-lan' -and $r.version -eq '1.5.1'){exit 0} } catch {}; exit 1" >nul 2>nul
 if not errorlevel 1 goto server_ready
 set /a ATTEMPT+=1
 if %ATTEMPT% GEQ 20 goto server_failed
@@ -59,7 +59,7 @@ timeout /t 1 /nobreak >nul
 goto wait_server
 
 :already_running
-echo StoopON! 1.5.0 ja esta em execucao.
+echo StoopON! 1.5.1 ja esta em execucao.
 start "" "http://127.0.0.1:%PORT%"
 exit /b 0
 
