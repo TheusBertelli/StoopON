@@ -1,4 +1,4 @@
-# Stop! Online 1.0.0 — multiplayer LAN e internet
+# StoopON! — multiplayer LAN e internet
 
 Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. Não exige cadastro ou banco de dados: as salas ficam na memória do servidor enquanto ele estiver ligado.
 
@@ -28,7 +28,7 @@ Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. N
 
 - Node.js 20 ou superior.
 - npm.
-- A versão 1.4 não adiciona bibliotecas; se `node_modules` já existe da versão anterior, pode mantê-la e não precisa repetir `npm install`.
+- A versão 1.1.0 não adiciona bibliotecas; se `node_modules` já existe da versão anterior, pode mantê-la e não precisa repetir `npm install`.
 - Para jogar pela internet, um servidor acessível publicamente (Render ou equivalente).
 
 ## Executar localmente
@@ -101,7 +101,7 @@ Na conferência, cada pessoa vê uma categoria por vez, com todas as respostas p
 - Não há contas, persistência de ranking nem histórico permanente de partidas. A reconexão é recuperada por até 45 segundos enquanto o processo do servidor permanecer ativo.
 - O cálculo de categoria (animal/cidade/etc.) é feito pela votação dos participantes, não por IA/dicionário.
 - No Render Free, serviços web podem entrar em suspensão após 15 minutos sem tráfego; quando isso acontece, a primeira nova conexão pode levar cerca de um minuto para reativar o serviço. Consulte as limitações atuais do plano antes de usá-lo para uma partida importante.
-- A versão 1.4 foi validada com verificações de sintaxe e 14 testes automatizados. Os testes cobrem salvamento em lote, conferência por categoria, votos individuais, bloqueio de avanço sem votação completa e bloqueio de STOP sem todas as categorias preenchidas. Ainda é necessário executar `npm install` no computador ou na hospedagem e fazer uma partida real entre navegadores para validar a rede ponta a ponta.
+- A versão 1.1.0 foi validada com verificações de sintaxe e 14 testes automatizados. Os testes cobrem salvamento em lote, conferência por categoria, votos individuais, bloqueio de avanço sem votação completa e bloqueio de STOP sem todas as categorias preenchidas. Ainda é necessário executar `npm install` no computador ou na hospedagem e fazer uma partida real entre navegadores para validar a rede ponta a ponta.
 
 ## Estrutura
 

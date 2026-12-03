@@ -866,6 +866,6 @@ io.on('connection', socket => {
 });
 
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🎯 Stop! Online rodando em http://localhost:${PORT}`);
+  console.log(`\n🎯 StoopON! rodando em http://localhost:${PORT}`);
   console.log('Para jogar pela rede local, use o IP deste computador.\n');
 });

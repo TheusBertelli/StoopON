@@ -16,7 +16,7 @@ if not exist node_modules (
   )
 )
 echo.
-echo Iniciando Stop! Online...
+echo Iniciando StoopON!...
 echo Abra http://localhost:3000 no navegador.
 echo Para jogar em LAN, compartilhe o IP deste computador com a porta 3000.
 echo.

@@ -300,9 +300,9 @@
   }
 
   function renderLogoMark() {
-    return `<div class="stopots-logo-mark" aria-label="StopotS">
+    return `<div class="stopots-logo-mark" aria-label="StoopON!">
       <div class="logo-sparks logo-sparks-top"><span></span><span></span><span></span></div>
-      <div class="logo-word">Stopot<span>S</span></div>
+      <div class="logo-word">Stoop<span>ON!</span></div>
       <div class="logo-sparks logo-sparks-bottom"><span></span><span></span><span></span></div>
     </div>`;
   }
@@ -382,8 +382,8 @@
     const centerHexInner = inLobby
       ? `<div class="hex-gear-icon" aria-hidden="true">
           <svg viewBox="0 0 64 64" fill="none">
-            <path d="M27.5 6h9l1.8 6.9a21.5 21.5 0 0 1 5.3 3.1l6.8-2.1 4.5 7.8-5 5a21.8 21.8 0 0 1 0 6.2l5 5-4.5 7.8-6.8-2.1a21.5 21.5 0 0 1-5.3 3.1L36.5 58h-9l-1.8-6.9a21.5 21.5 0 0 1-5.3-3.1l-6.8 2.1-4.5-7.8 5-5a21.8 21.8 0 0 1 0-6.2l-5-5 4.5-7.8 6.8 2.1a21.5 21.5 0 0 1 5.3-3.1L27.5 6Z" fill="#46F2D2"/>
-            <circle cx="32" cy="32" r="10.5" fill="#181152"/>
+            <path d="M27.5 6h9l1.8 6.9a21.5 21.5 0 0 1 5.3 3.1l6.8-2.1 4.5 7.8-5 5a21.8 21.8 0 0 1 0 6.2l5 5-4.5 7.8-6.8-2.1a21.5 21.5 0 0 1-5.3 3.1L36.5 58h-9l-1.8-6.9a21.5 21.5 0 0 1-5.3-3.1l-6.8 2.1-4.5-7.8 5-5a21.8 21.8 0 0 1 0-6.2l-5-5 4.5-7.8 6.8 2.1a21.5 21.5 0 0 1 5.3-3.1L27.5 6Z" fill="#FF6B35"/>
+            <circle cx="32" cy="32" r="10.5" fill="#181124"/>
           </svg>
         </div>`
       : `<div class="letter-tile"><strong>${escapeHtml(state.letter || '?')}</strong></div>`;

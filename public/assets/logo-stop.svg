@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
   <defs>
     <linearGradient id="logoGrad" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFE47A"/>
-      <stop offset="100%" stop-color="#FFAE34"/>
+      <stop offset="0%" stop-color="#FFD000"/>
+      <stop offset="100%" stop-color="#FF6B35"/>
     </linearGradient>
     <linearGradient id="innerGrad" x1="16" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#352888"/>
-      <stop offset="100%" stop-color="#1E1656"/>
+      <stop offset="0%" stop-color="#2B204E"/>
+      <stop offset="100%" stop-color="#181124"/>
     </linearGradient>
   </defs>
-  <polygon points="36,6 84,6 114,36 114,84 84,114 36,114 6,84 6,36" fill="url(#logoGrad)" stroke="#FFF7D6" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="36,6 84,6 114,36 114,84 84,114 36,114 6,84 6,36" fill="url(#logoGrad)" stroke="#FFF8E8" stroke-width="4" stroke-linejoin="round"/>
   <polygon points="40,14 80,14 106,40 106,80 80,106 40,106 14,80 14,40" fill="url(#innerGrad)"/>
-  <path d="M55 30C55 26.6863 57.6863 24 61 24C64.3137 24 67 26.6863 67 30V58C67 61.3137 64.3137 64 61 64C57.6863 64 55 61.3137 55 58V30Z" fill="#50E8D1"/>
-  <path d="M41 37C41 34.2386 43.2386 32 46 32C48.7614 32 51 34.2386 51 37V60C51 62.7614 48.7614 65 46 65C43.2386 65 41 62.7614 41 60V37Z" fill="#50E8D1"/>
-  <path d="M71 35C71 32.2386 73.2386 30 76 30C78.7614 30 81 32.2386 81 35V60C81 62.7614 78.7614 65 76 65C73.2386 65 71 62.7614 71 60V35Z" fill="#50E8D1"/>
-  <path d="M85 45C85 42.2386 87.2386 40 90 40C92.7614 40 95 42.2386 95 45V68C95 82.3594 83.3594 94 69 94H52C38.7452 94 28 83.2548 28 70V56C28 53.2386 30.2386 51 33 51C35.7614 51 38 53.2386 38 56V66H85V45Z" fill="#50E8D1"/>
-  <circle cx="61" cy="75" r="9" fill="#FFDA61"/>
+  <path d="M55 30C55 26.6863 57.6863 24 61 24C64.3137 24 67 26.6863 67 30V58C67 61.3137 64.3137 64 61 64C57.6863 64 55 61.3137 55 58V30Z" fill="#FFF8E8"/>
+  <path d="M41 37C41 34.2386 43.2386 32 46 32C48.7614 32 51 34.2386 51 37V60C51 62.7614 48.7614 65 46 65C43.2386 65 41 62.7614 41 60V37Z" fill="#FFF8E8"/>
+  <path d="M71 35C71 32.2386 73.2386 30 76 30C78.7614 30 81 32.2386 81 35V60C81 62.7614 78.7614 65 76 65C73.2386 65 71 62.7614 71 60V35Z" fill="#FFF8E8"/>
+  <path d="M85 45C85 42.2386 87.2386 40 90 40C92.7614 40 95 42.2386 95 45V68C95 82.3594 83.3594 94 69 94H52C38.7452 94 28 83.2548 28 70V56C28 53.2386 30.2386 51 33 51C35.7614 51 38 53.2386 38 56V66H85V45Z" fill="#FFF8E8"/>
+  <circle cx="61" cy="75" r="9" fill="#FF6B35"/>
 </svg>

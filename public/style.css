@@ -2235,3 +2235,360 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+
+/* ==========================================================================
+   v1.1.0 — StoopON! / Sunset Game
+   Paleta quente, arcade e sem efeitos de iluminação (bloom).
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+  --bg: #181124;
+  --bg-deep: #100b18;
+  --panel: #2b204e;
+  --panel-soft: #35275d;
+  --panel-light: #46336b;
+  --line: rgba(255, 248, 232, .16);
+  --text: #fff8e8;
+  --muted: #c9bfd6;
+  --cyan: #ff6b35;       /* alias legado: acento secundário agora é laranja */
+  --cyan-deep: #db4d25;
+  --yellow: #ffd000;
+  --orange: #ff6b35;
+  --pink: #ff8b7a;
+  --red: #e85b5b;
+  --green: #91d7a8;      /* reservado para estados de validação positiva */
+  --shadow: 0 8px 0 rgba(16, 11, 24, .8), 0 18px 30px rgba(0, 0, 0, .28);
+}
+
+html, body { background-color: var(--bg); }
+body {
+  color: var(--text);
+  background-color: var(--bg);
+  background-image: url('/pt/assets/bg-pattern.svg');
+  background-repeat: repeat;
+  background-size: 160px 160px;
+}
+.ambient { border-color: rgba(255, 107, 53, .24); opacity: .08; }
+
+/* Marca */
+.logo-word {
+  color: var(--yellow);
+  text-shadow:
+    -2px -2px 0 #241735,
+     2px -2px 0 #241735,
+    -2px  2px 0 #241735,
+     2px  2px 0 #241735,
+     0 4px 0 #100b18;
+}
+.logo-word span {
+  transform: none;
+  color: var(--orange);
+}
+.logo-sparks span { background: var(--text); border-color: #241735; }
+
+/* Fundo e cartão da tela inicial */
+.home-card,
+.home-card.simple-login-card {
+  color: var(--text);
+  background: linear-gradient(155deg, #35275d 0%, var(--panel) 72%);
+  border: 2px solid rgba(255, 107, 53, .72);
+  box-shadow: 0 7px 0 #100b18, 0 16px 28px rgba(0, 0, 0, .32);
+}
+.home-card h2 { color: var(--text); }
+.home-card .sub,
+.hero-copy,
+.home-foot { color: var(--muted); }
+.field-label,
+.simple-field-block .field-label { color: var(--text); }
+.connection-status { color: #ffc17a; }
+.connection-status.is-online { color: var(--green); }
+.simple-login-header .connection-status {
+  color: var(--green);
+  background: #20172f;
+  border-color: rgba(255, 248, 232, .14);
+}
+.text-input, .select-input,
+.simple-login-card .text-input {
+  color: #241a31;
+  background: #fff8e8;
+  border-color: rgba(255, 107, 53, .65);
+}
+.text-input::placeholder { color: #96879b; }
+.text-input:focus, .select-input:focus,
+.simple-login-card .text-input:focus,
+.stopots-select:focus {
+  border-color: var(--yellow);
+  outline: 2px solid rgba(255, 208, 0, .18);
+  box-shadow: none;
+}
+.simple-avatar-circle {
+  color: var(--text);
+  background: #20172f;
+  border-color: var(--orange);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .28);
+}
+.simple-avatar-row .avatar-nav-btn,
+.ribbon-circle-btn,
+.stopots-tool-pill,
+.stopots-add-btn {
+  color: var(--text);
+  background: linear-gradient(180deg, #493466, #35264f);
+  border: 1.5px solid rgba(255, 107, 53, .72);
+  box-shadow: 0 3px 0 #100b18;
+}
+
+/* Hierarquia dos botões: amarelo para a ação principal, laranja para ações secundárias */
+.primary-btn {
+  color: #241a31;
+  background: linear-gradient(180deg, #ff8753, var(--orange));
+  border: 1.5px solid #e8582a;
+  box-shadow: 0 3px 0 #8d351f;
+}
+.secondary-btn,
+.simple-login-card .arcade-create-btn {
+  color: #241a31;
+  background: linear-gradient(180deg, #ffdf43, var(--yellow));
+  border: 1.5px solid #d8a900;
+  box-shadow: 0 4px 0 #8f6810;
+}
+.outline-btn,
+.stopots-exit-btn {
+  color: var(--text);
+  background: #35275d;
+  border: 1.5px solid rgba(255, 107, 53, .62);
+  box-shadow: 0 3px 0 #100b18;
+}
+.danger-btn {
+  color: var(--text);
+  background: rgba(232, 91, 91, .15);
+  border-color: rgba(232, 91, 91, .55);
+  box-shadow: none;
+}
+.primary-btn:hover, .secondary-btn:hover, .outline-btn:hover,
+.danger-btn:hover, .ribbon-circle-btn:hover,
+.simple-avatar-row .avatar-nav-btn:hover { filter: brightness(1.04); }
+.home-divider { color: var(--muted); }
+.home-divider::before, .home-divider::after { background: rgba(255, 248, 232, .16); }
+.preview-placeholder { color: var(--muted); border-color: rgba(255, 248, 232, .2); }
+.room-preview-card { background: #241a3f; border-color: rgba(255, 107, 53, .48); }
+.preview-eyebrow { color: var(--orange); }
+.preview-card-head strong { color: var(--yellow); }
+
+/* Moldura principal: preserva o tabuleiro arcade, mas troca o roxo elétrico pelo roxo noite */
+.room-wrap.stopots-board {
+  background: linear-gradient(145deg, #3a2a5c 0%, #2b204e 58%, #241a3f 100%);
+  border: 3px solid var(--orange);
+  box-shadow: 0 8px 0 #100b18, 0 18px 32px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 248, 232, .12);
+}
+.stopots-top-ribbon {
+  background: linear-gradient(180deg, #241a3f 0%, #1d152f 100%);
+  border: 1.5px solid rgba(255, 107, 53, .7);
+  box-shadow: 0 4px 0 #100b18, inset 0 1px 0 rgba(255, 248, 232, .08);
+}
+.ribbon-room-code, .ribbon-round-value { color: var(--orange); text-shadow: none; }
+.ribbon-room-title, .ribbon-round-label { color: var(--text); text-shadow: none; }
+.stopots-giant-hex { filter: none; }
+.giant-hex-outer { background: linear-gradient(180deg, #fff8e8, var(--orange)); }
+.giant-hex-inner { background: linear-gradient(180deg, #241a3f, #181124); }
+.giant-hex-inner .letter-tile strong { color: var(--yellow); text-shadow: 0 2px 0 #100b18; }
+.hex-gear-icon svg path { fill: var(--orange); }
+.hex-gear-icon svg circle { fill: var(--bg); }
+.stopots-exit-btn { color: var(--text); }
+
+/* Painéis laterais, central e lobby */
+.stopots-left-col,
+.stopots-center-col,
+.stopots-right-col {
+  color: var(--text);
+  background: #2b204e;
+  border: 1.5px solid rgba(255, 107, 53, .32);
+  box-shadow: inset 0 2px 7px rgba(13, 8, 22, .26);
+}
+.panel { background-color: var(--panel); border-color: rgba(255, 107, 53, .28); }
+.stopots-col-header { color: var(--text); text-shadow: 0 1px 0 #181124; }
+.stopots-col-header .col-icon,
+.stopots-col-header em,
+.stopots-stage-head.compact-play-head .answer-counter strong,
+.stopots-draw-note b { color: var(--orange); filter: none; }
+.stopots-col-header small { color: var(--muted); }
+.stopots-select, .stopots-readonly-box {
+  color: var(--text);
+  background: #211833;
+  border-color: rgba(255, 107, 53, .5);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .18);
+}
+.stopots-select option { color: var(--text); background: #211833; }
+.stopots-readonly-box { color: var(--muted); }
+.stopots-params-col { border-color: rgba(255, 248, 232, .14); }
+.stopots-categories-box,
+.stopots-draw-note,
+.stopots-stage-head.compact-play-head .answer-counter,
+.stopots-sticker-bar,
+.stopots-timer-bar {
+  color: var(--text);
+  background: #211833;
+  border-color: rgba(255, 107, 53, .28);
+  box-shadow: none;
+}
+.stopots-cat-pill {
+  color: #2a1d33;
+  background: #fff0ce;
+  box-shadow: 0 2px 0 rgba(16, 11, 24, .32);
+}
+.stopots-cat-pill button { color: var(--text); background: #35275d; border-color: var(--orange); }
+.stopots-cat-input { color: var(--text) !important; background: #211833 !important; border-color: rgba(255, 107, 53, .55) !important; }
+.stopots-cat-input::placeholder { color: #aa9ab6 !important; }
+.stopots-tool-pill, .stopots-add-btn { color: var(--text); }
+.stopots-letter-btn.is-enabled {
+  color: #261a2f;
+  background: var(--yellow);
+  border-color: #fff0a0;
+  box-shadow: 0 2px 0 #8f6810;
+}
+.stopots-letter-btn.is-disabled {
+  color: #897a9b;
+  background: rgba(24, 17, 36, .68);
+  border-color: rgba(201, 191, 214, .17);
+  box-shadow: none;
+}
+
+/* Cartões de jogadores: superfície clara para leitura rápida */
+.stopots-player-card {
+  color: #261a2f;
+  background: linear-gradient(180deg, #fff8e8 0%, #f6e9d4 100%);
+  border: 1.5px solid rgba(255, 107, 53, .72);
+  box-shadow: 0 3px 0 #a94a2a;
+}
+.stopots-player-card .player-name { color: #261a2f; }
+.stopots-player-card .player-avatar,
+.stop-alert-avatar { background: linear-gradient(145deg, #ffd94a, #ff8b52); border-color: #3a274d; }
+.stopots-score-pill { color: var(--text); background: #493466; }
+.score-star { color: #33203a; background: var(--yellow); }
+.avatar-mini-badge { color: #261a2f; background: var(--orange); border-color: #3a274d; }
+.stopots-crown-badge { color: #261a2f; background: linear-gradient(180deg, #ff9a62, var(--orange)); border-color: #8d351f; }
+.review-done-badge { color: #183425; background: var(--green); }
+.stopots-empty-slot {
+  color: var(--muted);
+  background: #241a3f;
+  border-color: rgba(255, 248, 232, .12);
+}
+.empty-slot-avatar, .empty-slot-label { color: #9d8daa; }
+
+/* Jogo: categorias, campos e progresso */
+.stopots-yellow-title { color: var(--yellow); text-shadow: 0 2px 0 #181124; }
+.stopots-review-subtitle, .stopots-stage-sub { color: var(--muted); text-shadow: none; }
+.answer-field.stopots-answer-card {
+  color: var(--text);
+  background: #211833 !important;
+  border: 1.5px solid rgba(255, 248, 232, .12) !important;
+}
+.answer-field.stopots-answer-card.is-filled { border-color: rgba(255, 107, 53, .72) !important; }
+.answer-field.stopots-answer-card label {
+  color: #ffb08d !important;
+  background: #3a2856 !important;
+}
+.answer-field.stopots-answer-card.is-filled label {
+  color: var(--yellow) !important;
+  background: rgba(255, 208, 0, .12) !important;
+}
+.answer-field.stopots-answer-card .answer-input,
+.answer-input {
+  color: #261a2f;
+  background: #fff8e8;
+  border-color: rgba(255, 107, 53, .35);
+}
+.answer-input::placeholder { color: #98899e; }
+.progress-wrap, .timer-track-wrap { background: #181124; }
+.progress-bar, .timer-striped-fill {
+  background-color: var(--orange);
+  background-image: repeating-linear-gradient(135deg, rgba(255, 248, 232, .18) 0 7px, transparent 7px 14px);
+}
+.stopots-timer-bar { color: var(--text); background: #211833; border-color: rgba(255, 107, 53, .42); }
+.timer-clock-icon { color: var(--yellow); background: #35275d; border-color: rgba(255, 248, 232, .22); }
+.stopots-timer-bar .timer-value { color: var(--yellow); }
+
+/* Conferência: mantém o verde para aprovado e usa laranja/coral para contestado */
+.stopots-vote-stage { align-content: center; }
+.stopots-word-pill.valid.selected {
+  color: #183425 !important;
+  background: linear-gradient(180deg, #a6e7b6, #7dcf97) !important;
+  border: 1.5px solid #4d9b69 !important;
+  box-shadow: 0 3px 0 #356d4a !important;
+}
+.stopots-word-pill.invalid.selected {
+  color: #2b1830 !important;
+  background: linear-gradient(180deg, #ffb17f, #ff8753) !important;
+  border: 1.5px solid #b94d2b !important;
+  box-shadow: 0 3px 0 #87361f !important;
+}
+.caption-valid { color: var(--green); text-shadow: none; }
+.caption-invalid { color: #ff9b75; }
+
+/* Chat, mensagens e figurinhas */
+.stopots-chat-watermark { opacity: .12; }
+.stopots-chat-watermark span { color: var(--muted); }
+.wm-sticker { color: #261a2f; background: #ffb17f; }
+.stopots-stop-alert { background: #211833; border-color: rgba(255, 107, 53, .32); }
+.stop-alert-body strong { color: var(--text); }
+.stop-alert-body span { color: var(--muted); }
+.sticker-face-btn {
+  background: linear-gradient(180deg, #ff8753, #e95736);
+  box-shadow: 0 2px 0 #87361f;
+}
+
+/* Resultados e classificação */
+.result-player, .final-rank-row { color: var(--text); background: #211833; border-color: rgba(255, 248, 232, .12); }
+.result-cell { background: rgba(255, 248, 232, .045); }
+.result-cell span:first-child { color: var(--muted); }
+.result-rank, .final-rank-number { color: var(--yellow); }
+.result-points, .final-rank-score { color: var(--orange); }
+.points-10 { color: var(--green); }
+.points-5 { color: var(--yellow); }
+.points-0 { color: #ff9b75; }
+.final-banner {
+  color: var(--text);
+  background: linear-gradient(125deg, rgba(255, 208, 0, .12), rgba(255, 107, 53, .1));
+  border-color: rgba(255, 208, 0, .26);
+}
+.final-banner p { color: var(--muted); }
+.guest-waiting-text { color: var(--text); text-shadow: 0 1px 0 #181124; }
+.guest-waiting-hex { color: var(--orange); }
+
+/* Alertas e componentes genéricos: sombras curtas e opacas, sem bloom */
+.toast {
+  color: #261a2f;
+  background: #fff0ce;
+  box-shadow: 0 4px 0 rgba(16, 11, 24, .75);
+}
+.room-wrap, .home-card, .panel, .stopots-board,
+.stopots-top-ribbon, .stopots-yellow-hex-btn,
+.stopots-player-card, .simple-avatar-circle,
+.answer-field, .stopots-timer-bar, .result-player {
+  filter: none;
+}
+.stopots-yellow-hex-btn {
+  color: #261a2f;
+  background: linear-gradient(180deg, #ffe04a 0%, var(--yellow) 100%);
+  border: 2px solid #3a274d;
+  box-shadow: 0 4px 0 #100b18, inset 0 1px 0 rgba(255, 248, 232, .24);
+}
+.hex-btn-badge {
+  color: #fff8e8;
+  background: linear-gradient(180deg, #ff8753, #e95736);
+  border-color: #87361f;
+  box-shadow: 0 2px 0 #87361f;
+}
+.hex-btn-text {
+  color: #261a2f;
+  text-shadow: none;
+}
+.stopots-yellow-hex-btn:disabled {
+  filter: saturate(.55);
+  opacity: .55;
+}
+
+@media (max-width: 780px) {
+  .room-wrap.stopots-board { border-radius: 20px; padding: 12px !important; }
+  .stopots-left-col, .stopots-center-col, .stopots-right-col { border-radius: 12px; }
+}

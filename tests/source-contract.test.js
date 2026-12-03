@@ -58,10 +58,10 @@ test('review is category-by-category and sends small vote/chat progress events',
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.7 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.7\.0"/);
-  assert.match(html, /client\.js\?v=1\.7\.0/);
-  assert.match(html, /style\.css\?v=1\.7\.0/);
+test('page uses version 1.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.1\.0"/);
+  assert.match(html, /client\.js\?v=1\.1\.0/);
+  assert.match(html, /style\.css\?v=1\.1\.0/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
