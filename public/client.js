@@ -78,6 +78,7 @@
   let roundRevealActive = false;
   let roundRevealKey = null;
   let roundRevealTimer = null;
+  let rulesModalOpen = false;
   let lastRenderedScene = 'home';
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -108,6 +109,7 @@
     'send': '<path d="M4 5 29 16 4 27l4-9 12-2-12-2z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="m8 14 12 2" stroke="#ff6b35" stroke-width="2" stroke-linecap="round"/>',
     'target': '<circle cx="15" cy="17" r="11" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><circle cx="15" cy="17" r="6" fill="#ffd000" stroke="#ff6b35" stroke-width="2"/><circle cx="15" cy="17" r="2" fill="#ff6b35"/><path d="m18 14 9-9m-6 0h6v6" fill="none" stroke="#241735" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
     'hex': '<path d="M10 3h12l8 13-8 13H10L2 16z" fill="#ff6b35" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 11h6v10h-6z" fill="#fff8e8"/>',
+    'chat': '<path d="M5 5h22v16H15l-7 6v-6H5z" fill="#fff8e8" stroke="#241735" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 11h12M10 16h8" stroke="#ff6b35" stroke-width="2.5" stroke-linecap="round"/>' ,
     'info': '<circle cx="16" cy="16" r="13" fill="#fff8e8" stroke="#241735" stroke-width="2.5"/><circle cx="16" cy="9" r="1.8" fill="#ff6b35"/><path d="M16 14v9" stroke="#ff6b35" stroke-width="3" stroke-linecap="round"/>',
     'medal-gold': '<path d="m9 4 7 9 7-9 4 2-4 12H9L5 6z" fill="#ffd000" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 17-2 12 7-4 7 4-2-12" fill="#ff6b35" stroke="#241735" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="14" r="7" fill="#fff0a6" stroke="#241735" stroke-width="2"/><path d="m16 9 1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5z" fill="#ff9b35"/>',
     'medal-silver': '<path d="m9 4 7 9 7-9 4 2-4 12H9L5 6z" fill="#bfc4d2" stroke="#241735" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 17-2 12 7-4 7 4-2-12" fill="#ff8b64" stroke="#241735" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="14" r="7" fill="#eef1f5" stroke="#241735" stroke-width="2"/><path d="m16 9 1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5z" fill="#9ca8b9"/>',
@@ -204,7 +206,7 @@
           roundRevealActive = false;
           app.querySelector?.('.round-letter-reveal-overlay')?.classList?.add('is-leaving');
           setTimeout(() => app.querySelector?.('.round-letter-reveal-overlay')?.remove?.(), 300);
-        }, 2800);
+        }, 3600);
       }
       if (answerDraftRoundKey !== key) {
         const me = nextState.players?.find(player => player.id === nextState.me?.id);
@@ -498,7 +500,6 @@
         </div>
 
         <div class="ribbon-wing ribbon-wing-right">
-          <button type="button" class="ribbon-circle-btn" data-action="show-rules" title="Regras da sala">${uiIcon('info', 18)}</button>
           <button type="button" class="ribbon-circle-btn ${soundEnabled ? '' : 'is-muted'}" data-action="toggle-sound" title="Alternar som">${uiIcon(soundEnabled ? 'volume' : 'volume-off', 21)}</button>
           <button type="button" class="ribbon-circle-btn" data-action="copy-invite" title="Compartilhar sala pela rede local">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -510,6 +511,7 @@
       </div>
 
       <div class="topbar-right">
+        <button type="button" class="outline-btn help-guide-btn" data-action="show-rules" title="Como jogar e configurações da sala">${uiIcon('info', 16)}<span>COMO JOGAR</span></button>
         <button type="button" class="stopots-exit-btn outline-btn" data-action="leave-room">SAIR <span>X</span></button>
       </div>
     </header>`;
@@ -592,44 +594,72 @@
     if (message.isStopAlert || (message.system && /gritou STOP!/i.test(message.text))) {
       const pName = message.playerName || message.text.replace(/\s*gritou STOP!.*$/i, '');
       const pAvatar = message.avatar || AVATAR_LIST[0];
-      return `<div class="chat-message stopots-stop-alert">
-        <div class="stop-alert-avatar">${renderAvatarImage(pAvatar, `Avatar de ${pName}`)}</div>
-        <div class="stop-alert-body">
-          <strong>${escapeHtml(pName)}</strong>
-          <span>😤 gritou STOP!</span>
-        </div>
+      return `<div class="chat-message chat-stop-event">
+        <div class="chat-stop-avatar">${renderAvatarImage(pAvatar, `Avatar de ${pName}`)}</div>
+        <div class="chat-stop-content"><strong>${escapeHtml(pName)}</strong><span>gritou STOP!</span><time>${time}</time></div>
       </div>`;
     }
     if (message.system) {
-      return `<div class="chat-message system">ⓘ ${escapeHtml(message.text)} <span class="chat-time">${time}</span></div>`;
+      return `<div class="chat-system-row"><span class="chat-system-icon" aria-hidden="true">ⓘ</span><span>${escapeHtml(message.text || 'Aviso da sala')}</span><time>${time}</time></div>`;
     }
-    return `<div class="chat-message"><span class="chat-person">${renderAvatarImage(message.avatar)} ${escapeHtml(message.playerName)}:</span> ${escapeHtml(message.text)} <span class="chat-time">${time}</span></div>`;
+    const playerName = String(message.playerName || 'Jogador');
+    return `<article class="chat-message chat-player-message">
+      <div class="chat-message-avatar">${renderAvatarImage(message.avatar, `Avatar de ${playerName}`)}</div>
+      <div class="chat-message-main"><div class="chat-message-meta"><strong>${escapeHtml(playerName)}</strong><time>${time}</time></div>
+        <div class="chat-message-bubble">${escapeHtml(message.text || '')}</div>
+      </div>
+    </article>`;
   }
 
   function renderChat() {
-    const messages = state.chat.map(renderChatMessage).join('');
-    return `<aside class="panel chat-panel stopots-right-col">
-      <div class="stopots-chat-stage">
-        <div class="stopots-chat-watermark" aria-hidden="true">
-          <span>ENVIE FIGURINHAS</span>
-          <div class="watermark-stickers">
-            <div class="wm-sticker wm-left">😄</div>
-            <div class="wm-sticker wm-right">😜</div>
-          </div>
-        </div>
-        <div class="chat-list" id="chat-list">${messages}</div>
-      </div>
-
+    const messages = (state.chat || []).map(renderChatMessage).join('');
+    return `<aside class="panel chat-panel stopots-right-col" aria-label="Chat da sala">
+      <header class="chat-panel-header"><span class="chat-header-mark">${uiIcon('chat', 17)}</span><div><strong>CHAT DA SALA</strong><small>Mensagens de todos os jogadores</small></div></header>
+      <div class="stopots-chat-stage"><div class="chat-list" id="chat-list" role="log" aria-label="Mensagens da sala" aria-live="polite" aria-relevant="additions">${messages || '<div class="chat-empty-state">Ainda não há mensagens. Diga oi para a sala!</div>'}</div></div>
       <div class="stopots-chat-footer">
         <div class="stopots-sticker-bar" aria-label="Enviar figurinha rápida">
           ${STICKER_REACTIONS.map(st => `<button type="button" class="sticker-face-btn" data-action="send-sticker" data-sticker="${escapeHtml(st.text)}" title="${escapeHtml(st.text)}"><span>${st.icon}</span></button>`).join('')}
         </div>
         <form class="chat-form stopots-chat-form" id="chat-form">
-          <input id="chat-input" class="chat-input" maxlength="240" placeholder="Envie uma mensagem..." autocomplete="off" />
+          <input id="chat-input" class="chat-input" maxlength="240" placeholder="Escreva uma mensagem..." autocomplete="off" aria-label="Mensagem para o chat" />
           <button class="chat-send" type="submit" aria-label="Enviar mensagem">${uiIcon('send', 19)}</button>
         </form>
       </div>
     </aside>`;
+  }
+
+  function renderRulesModal() {
+    if (!rulesModalOpen) return '';
+    const settings = state.settings || {};
+    const host = isHost();
+    const letterCount = getActiveLetters(settings).length;
+    const categories = Array.isArray(settings.categories) ? settings.categories : [];
+    return `<div class="rules-modal-backdrop" role="presentation" data-action="close-rules">
+      <section class="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+        <header class="rules-modal-header"><div><span class="rules-kicker">GUIA RÁPIDO</span><h2 id="rules-modal-title">Como jogar StoopON!</h2></div><button type="button" class="rules-close-btn" data-action="close-rules" aria-label="Fechar tutorial">×</button></header>
+        <div class="rules-modal-content">
+          <section class="rules-guide-section"><h3>Como funciona a partida</h3><ol class="rules-steps">
+            <li><strong>Entre na sala</strong><span>Espere pelo menos mais um jogador e o anfitrião iniciar.</span></li>
+            <li><strong>Veja a letra sorteada</strong><span>Uma letra é escolhida no início de cada rodada.</span></li>
+            <li><strong>Preencha as categorias</strong><span>Escreva uma resposta para cada tema começando com a letra da rodada.</span></li>
+            <li><strong>Grite STOP!</strong><span>O botão só libera quando todas as categorias estiverem preenchidas.</span></li>
+            <li><strong>Revise as respostas</strong><span>Na votação, marque cada resposta como válida ou inválida. Use AVANÇAR quando terminar; a sala avança quando todos estiverem prontos.</span></li>
+          </ol></section>
+          <section class="rules-guide-section"><h3>Pontuação</h3><div class="rules-score-grid"><div><b>10 pts</b><span>Resposta válida e única</span></div><div><b>5 pts</b><span>Resposta válida repetida</span></div><div><b>0 pts</b><span>Resposta inválida ou vazia</span></div></div></section>
+          <section class="rules-guide-section"><h3>${host ? 'Guia do anfitrião · configurações da sala' : 'Configurações desta sala'}</h3><div class="rules-settings-list">
+            <div><strong>Rodadas</strong><span>${Number(settings.rounds) || 8} no total. Define quantas letras serão sorteadas.</span></div>
+            <div><strong>Tempo por rodada</strong><span>${Number(settings.duration) || 90} segundos para preencher as respostas.</span></div>
+            <div><strong>Modo STOP</strong><span>${stopModeLabel(settings.stopMode)}. Atualmente, palavras compostas estão ${settings.compoundWords ? 'permitidas' : 'bloqueadas'} e palavras repetidas estão ${settings.noRepeatWords ? 'bloqueadas' : 'permitidas'}.</span></div>
+            <div><strong>Jogadores</strong><span>Limite atual de ${Number(settings.maxPlayers) || Number(state.maxPlayers) || 10} participantes.</span></div>
+            <div><strong>Categorias</strong><span>${categories.length} temas configurados; até 12 são usados em cada partida.</span></div>
+            <div><strong>Letras</strong><span>${letterCount} letras habilitadas para o sorteio${settings.includeRareLetters ? ', incluindo letras raras' : ', sem letras raras por padrão'}. O anfitrião pode ativar ou desativar letras no quadro.</span></div>
+            <div><strong>Palavras compostas</strong><span>${settings.compoundWords ? 'Permitidas' : 'Não permitidas'}.</span></div>
+            <div><strong>Repetir palavras</strong><span>${settings.noRepeatWords ? 'Uma palavra não deve ser repetida pelo mesmo jogador' : 'Repetições permitidas'}.</span></div>
+          </div><div class="rules-category-summary"><strong>Temas configurados:</strong>${categories.map(category => `<span>${escapeHtml(category)}</span>`).join('')}</div>${host ? '<p class="rules-host-tip">Guia do anfitrião: antes de iniciar, defina número de rodadas, tempo, quantidade máxima de jogadores, categorias e letras disponíveis. Escolha o modo STOP e revise as opções de palavras compostas e repetidas. Inicie quando houver pelo menos dois jogadores conectados. Durante a partida, as configurações ficam bloqueadas para todos.</p>' : '<p class="rules-host-tip">Somente o anfitrião pode alterar as configurações no lobby. Consulte-o caso queira mudar as regras antes do início.</p>'}</section>
+        </div>
+        <footer class="rules-modal-footer"><button type="button" class="rules-done-btn" data-action="close-rules">ENTENDI, VAMOS JOGAR</button></footer>
+      </section>
+    </div>`;
   }
 
   function renderLettersGrid(settings, host) {
@@ -785,6 +815,7 @@
         ${renderChat()}
       </div>
       ${renderLobbyBottomBar()}
+      ${renderRulesModal()}
     </div>`;
   }
 
@@ -883,17 +914,28 @@
 
   function renderRoundLetterReveal() {
     if (!roundRevealActive || state?.phase !== 'playing') return '';
-    const letters = ['A','B','C','D','E','F','G','H','I','J','L','M'];
+    const selectedLetter = String(state.letter || 'A').trim().toUpperCase();
+    const letters = [...new Set(getActiveLetters(state.settings || {})
+      .map(letter => String(letter).trim().toUpperCase())
+      .filter(letter => /^[A-Z]$/.test(letter)))];
+    // Keep the server's selected letter on the wheel even if the local settings snapshot is stale.
+    if (/^[A-Z]$/.test(selectedLetter) && !letters.includes(selectedLetter)) letters.push(selectedLetter);
+    const wheelLetters = letters.length ? letters : [selectedLetter];
+    const selectedIndex = Math.max(0, wheelLetters.indexOf(selectedLetter));
+    const segment = 360 / wheelLetters.length;
+    const endAngle = 360 * 4 + (360 - (selectedIndex * segment + segment / 2));
+    const palette = ['#ffd000', '#ff6b35', '#fff8e8'];
+    const gradient = wheelLetters.map((letter, index) => `${palette[index % palette.length]} ${index * segment}deg ${(index + 1) * segment}deg`).join(',');
     return `<div class="round-letter-reveal-overlay" role="status" aria-live="polite">
       <div class="round-letter-reveal-card">
         <div class="round-reveal-eyebrow">RODADA ${state.round}</div>
         <div class="round-reveal-wheel" aria-hidden="true">
-          <div class="round-reveal-wheel-face">${letters.map((letter, index) => `<span style="--i:${index}">${letter}</span>`).join('')}</div>
+          <div class="round-reveal-wheel-face" style="--roulette-end:${endAngle}deg;--roulette-gradient:conic-gradient(${gradient})">${wheelLetters.map((letter, index) => `<span style="--angle:${index * segment + segment / 2}deg">${escapeHtml(letter)}</span>`).join('')}</div>
           <div class="round-reveal-pointer"></div>
-          <div class="round-reveal-center"><strong>${escapeHtml(state.letter || '?')}</strong></div>
+          <div class="round-reveal-hub"></div>
         </div>
-        <h2>A LETRA É</h2>
-        <div class="round-reveal-letter">${escapeHtml(state.letter || '?')}</div>
+        <h2>LETRA SORTEADA</h2>
+        <div class="round-reveal-letter" aria-label="Letra sorteada: ${escapeHtml(selectedLetter)}">${escapeHtml(selectedLetter)}</div>
       </div>
     </div>`;
   }
@@ -1071,6 +1113,7 @@
       ${renderGameBottomBar()}
       ${renderStopAnnouncement()}
       ${renderRoundLetterReveal()}
+      ${renderRulesModal()}
     </div>`;
     updateTimerDisplay();
   }
@@ -1377,7 +1420,14 @@
       return;
     }
     if (action === 'show-rules') {
-      showToast('Regras: Até 16 temas no lobby (12 sorteados na partida). Preencha todos para gritar STOP!');
+      rulesModalOpen = true;
+      render();
+      return;
+    }
+    if (action === 'close-rules') {
+      if (event.target.closest('.rules-modal') && !event.target.closest('.rules-close-btn') && !event.target.closest('.rules-done-btn')) return;
+      rulesModalOpen = false;
+      render();
       return;
     }
     if (action === 'send-sticker') {
@@ -1596,6 +1646,7 @@
   });
 
   app.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && rulesModalOpen) { rulesModalOpen = false; render(); return; }
     if (event.target.id === 'player-name' && event.key === 'Enter') createRoom();
     if (event.target.matches('[data-answer-category]') && event.key === 'Enter') {
       event.preventDefault();

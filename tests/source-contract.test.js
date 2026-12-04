@@ -59,10 +59,10 @@ test('review shows one shared category at a time and the server broadcasts vote 
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.5.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.5\.1"/);
-  assert.match(html, /client\.js\?v=1\.5\.1/);
-  assert.match(html, /style\.css\?v=1\.5\.1/);
+test('page uses version 1.6.0 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.6\.0"/);
+  assert.match(html, /client\.js\?v=1\.6\.0/);
+  assert.match(html, /style\.css\?v=1\.6\.0/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -104,7 +104,7 @@ test('interface patch fixes gear, player sidebar, results overflow and vote pres
 });
 
 
-test('version 1.5.1 retains the nine supplied PNG avatars and matching server whitelist', async () => {
+test('version 1.6.0 retains the nine supplied PNG avatars and matching server whitelist', async () => {
   assert.match(client, /const AVATAR_LIST = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(server, /const AVATARS = \['bird\.png', 'cat\.png', 'chicken\.png', 'dog-1\.png', 'dog-2\.png', 'dog\.png', 'hamster\.png', 'mouse-toy\.png', 'poop\.png'\]/);
   assert.match(client, /function renderAvatarImage\(avatar, alt = ''\)/);
@@ -132,7 +132,7 @@ test('chat footer is constrained to its column and scene transitions respect red
   assert.match(css, /\.stopots-right-col \.chat-list > \* \{[\s\S]*?flex: 0 0 auto/);
   assert.match(css, /@media \(max-width: 1040px\)[\s\S]*?\.stopots-chat-stage \{ max-height: 150px; \}/);
   assert.match(css, /\.round-reveal-wheel-face/);
-  assert.match(html, /v=1\.5\.1/);
+  assert.match(html, /v=1\.6\.0/);
 });
 
 
@@ -170,7 +170,7 @@ test('Windows launcher waits for the local health endpoint before opening the ga
   assert.match(launcher, /node_modules\\express\\package\.json/);
   assert.match(launcher, /process\.versions\.node/);
   assert.match(launcher, /Invoke-RestMethod 'http:\/\/127\.0\.0\.1:%PORT%\/health'/);
-  assert.match(launcher, /r\.version -eq '1\.5\.1'/);
+  assert.match(launcher, /r\.version -eq '1\.6\.0'/);
   assert.match(launcher, /instancia antiga do StoopON!/);
   assert.match(launcher, /start \"\" \"http:\/\/127\.0\.0\.1:%PORT%\"/);
 });
@@ -212,4 +212,43 @@ test('review timer is shared by the whole room and advances every participant at
   assert.match(client, /data-action="advance-review"/);
   assert.match(client, /hasVotedCurrentTheme/);
   assert.match(client, /round-letter-reveal-overlay/);
+});
+
+
+test('1.6.0 aligns the roulette to the selected enabled letter and provides the full help modal', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(client, /const letters = \[\.\.\.new Set\(getActiveLetters/);
+  assert.match(client, /const endAngle = 360 \* 4/);
+  assert.match(client, /--roulette-gradient:conic-gradient/);
+  assert.match(client, /function renderRulesModal\(\)/);
+  assert.match(client, /Como jogar e configurações/);
+  assert.match(client, /Pontuação/);
+  assert.match(client, /GUIA RÁPIDO/);
+  assert.match(client, /CHAT DA SALA/);
+  assert.doesNotMatch(client, /ENVIE FIGURINHAS/);
+  assert.match(css, /\.chat-message-bubble/);
+  assert.match(css, /\.chat-system-row/);
+  assert.match(css, /\.rules-modal-backdrop/);
+  assert.match(css, /--roulette-end/);
+});
+
+test('1.6.0 chat uses a bounded three-row layout and exposes an explicit help action', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(client, /role="log" aria-label="Mensagens da sala"/);
+  assert.match(client, /Ainda não há mensagens\. Diga oi para a sala!/);
+  assert.doesNotMatch(client, /ENVIE FIGURINHAS/);
+  assert.match(client, /data-action="show-rules"[^>]*>\$\{uiIcon\('info', 16\)\}<span>COMO JOGAR<\/span>/);
+  assert.match(css, /grid-template-rows:\s*auto minmax\(0, 1fr\) auto/);
+  assert.match(css, /\.stopots-right-col \.stopots-chat-stage[\s\S]*?min-height:\s*0/);
+  assert.match(css, /\.stopots-right-col \.chat-list[\s\S]*?overflow-y:\s*auto/);
+  assert.match(css, /\.stopots-right-col \.stopots-chat-footer[\s\S]*?flex:\s*0 0 auto/);
+});
+
+test('roulette always includes the authoritative selected letter and the rules modal explains live host settings', () => {
+  assert.match(client, /const selectedLetter = String\(state\.letter \|\| 'A'\)/);
+  assert.match(client, /if \(\/\^\[A-Z\]\$\/\.test\(selectedLetter\) && !letters\.includes\(selectedLetter\)\) letters\.push\(selectedLetter\)/);
+  assert.match(client, /aria-label="Letra sorteada:/);
+  assert.match(client, /Guia do anfitrião: antes de iniciar/);
+  assert.match(client, /palavras compostas estão \$\{settings\.compoundWords/);
+  assert.match(client, /Temas configurados:/);
 });

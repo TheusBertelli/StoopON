@@ -18,7 +18,9 @@ Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. O
 - Conferência sincronizada por categoria: cada tema tem um cronômetro único compartilhado e todos avançam juntos, além de votação de respostas, validação automática e pontuação.
 - Resultado por rodada, ranking final, revanche e chat em tempo real.
 - Interface responsiva para desktop e celular, com animações que respeitam a preferência do sistema por movimento reduzido.
-- Chat com área de mensagens limitada e rolagem interna; figurinhas e campo de envio permanecem fixos sem expandir o painel.
+- Chat reorganizado em cabeçalho, mensagens com avatar/horário/balões e rodapé fixo; a lista rola internamente sem expandir o painel e sem marca d’água no fundo.
+- Roleta de letras sincronizada com a letra sorteada pelo servidor, com indicação visual clara do resultado.
+- Guia **COMO JOGAR** com etapas da partida, pontuação e explicação das configurações atuais, incluindo orientações específicas para o anfitrião.
 
 ## Requisitos
 

@@ -1,3 +1,14 @@
+## 1.6.0 — Roleta sincronizada, chat redesenhado e tutorial integrado
+
+- A roleta usa as letras habilitadas e calcula a rotação para a letra escolhida pelo servidor parar sob o ponteiro; a letra sorteada aparece em destaque após o giro.
+- A letra sorteada também é incluída na roleta caso a lista local esteja momentaneamente desatualizada.
+- Reformulado o chat com layout em três faixas: cabeçalho, área de mensagens rolável e rodapé fixo.
+- Mensagens de jogadores agora têm avatar, nome, horário e balão; avisos do sistema ficam centralizados e textos longos quebram sem estourar a coluna.
+- Removida a marca d’água “ENVIE FIGURINHAS” do fundo da conversa.
+- A barra de figurinhas e o campo de mensagem ficam fixos no rodapé, sem empurrar ou comprimir a lista.
+- Adicionado o botão visível **COMO JOGAR**, com tutorial, pontuação, temas e valores das configurações atuais.
+- O guia inclui uma orientação específica para o anfitrião preparar a sala antes de iniciar a partida.
+
 ## 1.5.1 — Correção definitiva do dimensionamento do chat
 
 - Limitada a altura da área de mensagens para que o conteúdo não aumente a altura intrínseca da coluna nem do tabuleiro.
