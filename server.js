@@ -23,7 +23,7 @@ const io = new Server(httpServer, {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.1';
 const MAX_PLAYERS = 50;
 const MAX_LOBBY_CATEGORIES = 16;
 const MAX_MATCH_CATEGORIES = 12;

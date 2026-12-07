@@ -10,6 +10,9 @@
   const toastEl = document.getElementById('toast');
   let state = null;
   const SESSION_STORAGE_KEY = 'stop-online-session';
+  const CHAT_FONT_STORAGE_KEY = 'stoopon-chat-font-size';
+  const CHAT_FONT_SIZES = [12, 14, 16, 18];
+  const CHAT_FONT_DEFAULT = 14;
   const MAX_LOBBY_CATEGORIES = 16;
   const MAX_MATCH_CATEGORIES = 12;
   const AVATAR_LIST = ['bird.png', 'cat.png', 'chicken.png', 'dog-1.png', 'dog-2.png', 'dog.png', 'hamster.png', 'mouse-toy.png', 'poop.png'];
@@ -39,6 +42,12 @@
   ];
 
   let selectedAvatarIndex = 0;
+  let chatFontSize = (() => {
+    try {
+      const saved = Number(localStorage.getItem(CHAT_FONT_STORAGE_KEY));
+      return CHAT_FONT_SIZES.includes(saved) ? saved : CHAT_FONT_DEFAULT;
+    } catch { return CHAT_FONT_DEFAULT; }
+  })();
   let draftPlayerName = '';
   let soundEnabled = true;
   let audioCtx = null;
@@ -511,7 +520,7 @@
       </div>
 
       <div class="topbar-right">
-        <button type="button" class="outline-btn help-guide-btn" data-action="show-rules" title="Como jogar e configurações da sala">${uiIcon('info', 16)}<span>COMO JOGAR</span></button>
+        <button type="button" class="outline-btn help-guide-btn" data-action="show-rules" aria-label="Abrir guia de como jogar e configurações da sala" title="Como jogar e configurações da sala">${uiIcon('info', 16)}<span>COMO JOGAR</span></button>
         <button type="button" class="stopots-exit-btn outline-btn" data-action="leave-room">SAIR <span>X</span></button>
       </div>
     </header>`;
@@ -613,8 +622,17 @@
 
   function renderChat() {
     const messages = (state.chat || []).map(renderChatMessage).join('');
-    return `<aside class="panel chat-panel stopots-right-col" aria-label="Chat da sala">
-      <header class="chat-panel-header"><span class="chat-header-mark">${uiIcon('chat', 17)}</span><div><strong>CHAT DA SALA</strong><small>Mensagens de todos os jogadores</small></div></header>
+    const canDecrease = chatFontSize > CHAT_FONT_SIZES[0];
+    const canIncrease = chatFontSize < CHAT_FONT_SIZES[CHAT_FONT_SIZES.length - 1];
+    return `<aside class="panel chat-panel stopots-right-col" style="--chat-font-size:${chatFontSize}px" aria-label="Chat da sala">
+      <header class="chat-panel-header">
+        <div class="chat-panel-heading"><span class="chat-header-mark">${uiIcon('chat', 17)}</span><div><strong>CHAT DA SALA</strong><small>Mensagens de todos os jogadores</small></div></div>
+        <div class="chat-font-controls" role="group" aria-label="Tamanho da fonte do chat">
+          <button type="button" class="chat-font-btn" data-action="chat-font-decrease" aria-label="Diminuir fonte do chat" title="Diminuir fonte" ${canDecrease ? '' : 'disabled'}>A−</button>
+          <button type="button" class="chat-font-btn chat-font-reset" data-action="chat-font-reset" aria-label="Restaurar fonte padrão do chat" title="Tamanho padrão">A</button>
+          <button type="button" class="chat-font-btn" data-action="chat-font-increase" aria-label="Aumentar fonte do chat" title="Aumentar fonte" ${canIncrease ? '' : 'disabled'}>A+</button>
+        </div>
+      </header>
       <div class="stopots-chat-stage"><div class="chat-list" id="chat-list" role="log" aria-label="Mensagens da sala" aria-live="polite" aria-relevant="additions">${messages || '<div class="chat-empty-state">Ainda não há mensagens. Diga oi para a sala!</div>'}</div></div>
       <div class="stopots-chat-footer">
         <div class="stopots-sticker-bar" aria-label="Enviar figurinha rápida">
@@ -1188,6 +1206,27 @@
     if (hint) hint.textContent = ready ? 'Você já terminou. Aguarde os demais jogadores.' : allVoted ? 'Clique quando terminar. A sala avança quando todos estiverem prontos.' : 'Vote em todas as respostas para liberar o avanço.';
   }
 
+  function updateChatFontControls() {
+    const panel = document.querySelector('.stopots-right-col.chat-panel');
+    if (!panel) return;
+    panel.style.setProperty('--chat-font-size', `${chatFontSize}px`);
+    const decrease = panel.querySelector('[data-action="chat-font-decrease"]');
+    const increase = panel.querySelector('[data-action="chat-font-increase"]');
+    if (decrease) decrease.disabled = chatFontSize <= CHAT_FONT_SIZES[0];
+    if (increase) increase.disabled = chatFontSize >= CHAT_FONT_SIZES[CHAT_FONT_SIZES.length - 1];
+    panel.dataset.chatFontSize = String(chatFontSize);
+  }
+
+  function changeChatFontSize(action) {
+    const currentIndex = CHAT_FONT_SIZES.indexOf(chatFontSize);
+    const nextIndex = action === 'chat-font-reset'
+      ? CHAT_FONT_SIZES.indexOf(CHAT_FONT_DEFAULT)
+      : Math.max(0, Math.min(CHAT_FONT_SIZES.length - 1, currentIndex + (action === 'chat-font-increase' ? 1 : -1)));
+    chatFontSize = CHAT_FONT_SIZES[nextIndex];
+    try { localStorage.setItem(CHAT_FONT_STORAGE_KEY, String(chatFontSize)); } catch { /* storage may be unavailable */ }
+    updateChatFontControls();
+  }
+
   function scrollChatToBottom() {
     const list = document.getElementById('chat-list');
     if (list) list.scrollTop = list.scrollHeight;
@@ -1397,6 +1436,10 @@
     if (!button) return;
     const action = button.dataset.action;
 
+    if (action === 'chat-font-decrease' || action === 'chat-font-reset' || action === 'chat-font-increase') {
+      changeChatFontSize(action);
+      return;
+    }
     if (action === 'prev-avatar') {
       selectedAvatarIndex = (selectedAvatarIndex - 1 + AVATAR_LIST.length) % AVATAR_LIST.length;
       const preview = document.getElementById('selected-avatar-preview');

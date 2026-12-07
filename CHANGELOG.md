@@ -1,3 +1,13 @@
+## 1.7.0 — Acessibilidade do chat e experiência mobile
+
+- Adicionados controles para diminuir, restaurar e aumentar a fonte do chat (12, 14, 16 e 18 px).
+- A preferência de tamanho da fonte fica salva localmente no navegador e é mantida ao atualizar ou trocar de fase.
+- Aumentado o tamanho padrão das mensagens do chat para facilitar a leitura.
+- Criado um layout dedicado para celulares: tabuleiro em uma coluna, partida em primeiro plano e lista de jogadores horizontal.
+- Aumentadas as áreas de toque dos campos, botões, envio de mensagens e figurinhas.
+- Adaptados painel de votação, configurações, tutorial e barra de ações para telas estreitas.
+- Incluído ajuste específico para celulares em orientação horizontal e respeito à área segura do dispositivo.
+
 ## 1.6.0 — Roleta sincronizada, chat redesenhado e tutorial integrado
 
 - A roleta usa as letras habilitadas e calcula a rotação para a letra escolhida pelo servidor parar sob o ponteiro; a letra sorteada aparece em destaque após o giro.
@@ -102,3 +112,8 @@
 - Mantida a exibição dos endereços IPv4 locais para que outros dispositivos usem o IP do anfitrião na mesma porta.
 - O endpoint `/health` informa a versão ativa e o inicializador identifica instâncias antigas para evitar reutilizá-las por engano.
 - Atualizados os identificadores de versão e cache-busting para `1.3.2`.
+
+## 1.7.1 — Correção de rolagem vertical da tela
+- Remove o alinhamento vertical centralizado quando o tabuleiro está aberto, evitando que a parte superior da partida seja cortada quando o conteúdo ultrapassa a altura da janela.
+- Em telas desktop, limita o tabuleiro à altura disponível e mantém o painel central rolável quando necessário.
+- Mantém o chat em uma faixa de altura controlada, com rolagem exclusiva na lista de mensagens e rodapé fixo.

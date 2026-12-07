@@ -59,10 +59,10 @@ test('review shows one shared category at a time and the server broadcasts vote 
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.6.0 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.6\.0"/);
-  assert.match(html, /client\.js\?v=1\.6\.0/);
-  assert.match(html, /style\.css\?v=1\.6\.0/);
+test('page uses version 1.7.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "1\.7\.1"/);
+  assert.match(html, /client\.js\?v=1\.7\.1/);
+  assert.match(html, /style\.css\?v=1\.7\.1/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -132,7 +132,7 @@ test('chat footer is constrained to its column and scene transitions respect red
   assert.match(css, /\.stopots-right-col \.chat-list > \* \{[\s\S]*?flex: 0 0 auto/);
   assert.match(css, /@media \(max-width: 1040px\)[\s\S]*?\.stopots-chat-stage \{ max-height: 150px; \}/);
   assert.match(css, /\.round-reveal-wheel-face/);
-  assert.match(html, /v=1\.6\.0/);
+  assert.match(html, /v=1\.7\.1/);
 });
 
 
@@ -170,7 +170,7 @@ test('Windows launcher waits for the local health endpoint before opening the ga
   assert.match(launcher, /node_modules\\express\\package\.json/);
   assert.match(launcher, /process\.versions\.node/);
   assert.match(launcher, /Invoke-RestMethod 'http:\/\/127\.0\.0\.1:%PORT%\/health'/);
-  assert.match(launcher, /r\.version -eq '1\.6\.0'/);
+  assert.match(launcher, /r\.version -eq '1\.7\.1'/);
   assert.match(launcher, /instancia antiga do StoopON!/);
   assert.match(launcher, /start \"\" \"http:\/\/127\.0\.0\.1:%PORT%\"/);
 });
@@ -251,4 +251,33 @@ test('roulette always includes the authoritative selected letter and the rules m
   assert.match(client, /Guia do anfitrião: antes de iniciar/);
   assert.match(client, /palavras compostas estão \$\{settings\.compoundWords/);
   assert.match(client, /Temas configurados:/);
+});
+
+
+test('1.7.0 offers persistent accessible chat font controls and mobile-first gameplay layout', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(client, /const CHAT_FONT_STORAGE_KEY = 'stoopon-chat-font-size'/);
+  assert.match(client, /const CHAT_FONT_SIZES = \[12, 14, 16, 18\]/);
+  assert.match(client, /data-action="chat-font-decrease"/);
+  assert.match(client, /data-action="chat-font-reset"/);
+  assert.match(client, /data-action="chat-font-increase"/);
+  assert.match(client, /localStorage\.setItem\(CHAT_FONT_STORAGE_KEY/);
+  assert.match(client, /aria-label="Tamanho da fonte do chat"/);
+  assert.match(client, /aria-label="Abrir guia de como jogar e configurações da sala"/);
+  assert.match(css, /--chat-font-size:\s*14px/);
+  assert.match(css, /\.stopots-right-col \.chat-message-bubble\s*\{\s*font-size:\s*var\(--chat-font-size\)/);
+  assert.match(css, /@media \(max-width: 780px\)[\s\S]*?grid-template-columns: minmax\(0,1fr\)[\s\S]*?\.stopots-slots-list[\s\S]*?overflow-x: auto/);
+  assert.match(css, /\.answer-field\.stopots-answer-card \.answer-input\s*\{[\s\S]*?height: 44px !important/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.match(html, /viewport-fit=cover/);
+});
+
+test('1.7.1 keeps an overflowing game board top-aligned and bounds desktop chat to the viewport', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.app-root:has\(\.room-wrap\.stopots-board\)\s*\{[\s\S]*?display:\s*block\s*!important[\s\S]*?align-content:\s*start/);
+  assert.match(css, /@media \(min-width:\s*1041px\) and \(min-height:\s*560px\)/);
+  assert.match(css, /\.room-wrap\.stopots-board\s*\{[\s\S]*?height:\s*100%[\s\S]*?min-height:\s*0\s*!important[\s\S]*?overflow:\s*hidden/);
+  assert.match(css, /\.room-wrap\.stopots-board > \.room-grid\.stopots-3col-grid\s*\{[\s\S]*?flex:\s*1 1 0%[\s\S]*?min-height:\s*0\s*!important[\s\S]*?grid-template-rows:\s*minmax\(0, 1fr\)/);
+  assert.match(css, /\.room-grid\.stopots-3col-grid > \.stopots-right-col\.chat-panel\s*\{[\s\S]*?height:\s*100%\s*!important[\s\S]*?min-height:\s*0\s*!important[\s\S]*?overflow:\s*hidden/);
+  assert.match(css, /\.stopots-right-col \.chat-list\s*\{[\s\S]*?overflow-y:\s*auto[\s\S]*?overscroll-behavior:\s*contain/);
 });

@@ -3428,3 +3428,376 @@ body {
 .stopots-topbar { grid-template-columns:190px minmax(0,1fr) 190px; }
 @media (max-width:780px) { .stopots-topbar { grid-template-columns:minmax(0,1fr) auto; } }
 .stopots-right-col .chat-list > .chat-system-row { width: fit-content; }
+
+/* ======================================================================
+   1.7.0 — Acessibilidade do chat e experiência mobile dedicada
+   ====================================================================== */
+.stopots-right-col.chat-panel {
+  --chat-font-size: 14px;
+}
+.chat-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.chat-font-controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgba(255,248,232,.16);
+  border-radius: 10px;
+  background: rgba(16,11,24,.34);
+}
+.chat-font-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 29px;
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #fff8e8;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 1000;
+}
+.chat-font-btn:hover:not(:disabled),
+.chat-font-btn:focus-visible {
+  border-color: rgba(255,208,0,.55);
+  background: rgba(255,208,0,.14);
+  outline: none;
+}
+.chat-font-btn:disabled { opacity: .35; }
+.chat-font-reset { color: #ffd000; }
+.stopots-right-col .chat-message-bubble { font-size: var(--chat-font-size); }
+.stopots-right-col .chat-message-meta strong { font-size: calc(var(--chat-font-size) * .9); }
+.stopots-right-col .chat-message-meta time,
+.stopots-right-col .chat-system-row time,
+.stopots-right-col .chat-stop-content time { font-size: calc(var(--chat-font-size) * .76); }
+.stopots-right-col .chat-system-row { font-size: calc(var(--chat-font-size) * .88); }
+.stopots-right-col .chat-stop-content strong,
+.stopots-right-col .chat-stop-content span { font-size: calc(var(--chat-font-size) * .9); }
+.stopots-right-col .chat-empty-state { font-size: calc(var(--chat-font-size) * .9); }
+
+/* Mobile: tabuleiro em uma coluna, prioridade para a partida e controles táteis. */
+@media (max-width: 780px) {
+  html, body { min-height: 100%; }
+  body { overscroll-behavior-y: auto; }
+  .app-root {
+    display: block !important;
+    width: 100%;
+    min-height: 100dvh;
+    padding: 7px !important;
+  }
+  .room-wrap.stopots-board {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: calc(100dvh - 14px);
+    margin: 0 auto;
+    padding: 9px 8px 12px !important;
+    gap: 9px !important;
+    border-width: 2px;
+    border-radius: 16px;
+    box-shadow: 0 4px 0 #100b18;
+  }
+  .stopots-topbar {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) auto !important;
+    grid-template-areas: "brand actions" "ribbon ribbon";
+    align-items: center;
+    gap: 7px 8px;
+    min-height: 0 !important;
+    margin: 0 !important;
+  }
+  .stopots-topbar .topbar-brand { grid-area: brand; min-width: 0; padding-left: 2px; }
+  .stopots-topbar .topbar-right { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+  .stopots-topbar .stopots-top-ribbon {
+    grid-area: ribbon;
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 66px minmax(0,1fr);
+    width: 100%;
+    height: 46px;
+    margin: 0;
+    border-radius: 11px;
+    background: rgba(30,22,46,.42);
+  }
+  .stopots-topbar .stopots-giant-hex { width: 66px !important; height: 66px !important; margin: -10px auto !important; }
+  .stopots-topbar .giant-hex-outer { padding: 6px; }
+  .stopots-topbar .giant-hex-inner .letter-tile { width: 100%; height: 100%; }
+  .stopots-topbar .giant-hex-inner .letter-tile strong { font-size: 30px !important; }
+  .stopots-topbar .ribbon-room-code { font-size: 10px; }
+  .stopots-topbar .ribbon-room-title { font-size: 11px; }
+  .stopots-topbar .ribbon-round-label { font-size: 10px; }
+  .stopots-topbar .ribbon-round-value { font-size: 14px; }
+  .stopots-topbar .ribbon-circle-btn { width: 34px; height: 34px; min-width: 34px; }
+  .stopots-topbar .topbar-brand .brand-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 19px; }
+  .stopots-topbar .topbar-brand .brand-name { font-size: 20px; }
+  .stopots-topbar .help-guide-btn,
+  .stopots-topbar .stopots-exit-btn { min-height: 40px; padding: 0 9px; font-size: 9px; }
+
+  .room-grid.stopots-3col-grid {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    gap: 9px;
+  }
+  .stopots-center-col { order: 1; }
+  .stopots-left-col { order: 2; }
+  .stopots-right-col { order: 3; }
+  .stopots-left-col,
+  .stopots-center-col,
+  .stopots-right-col {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 11px;
+    border-radius: 12px;
+    box-shadow: inset 0 2px 6px rgba(14,9,54,.3);
+  }
+  .stopots-center-col,
+  .center-panel { min-height: 0 !important; height: auto; }
+  .stopots-center-col { gap: 9px; }
+  .stopots-stage-head.compact-play-head { flex-wrap: wrap; align-items: flex-start; gap: 5px 10px; }
+  .stopots-stage-head.compact-play-head .stopots-yellow-title { font-size: 20px; }
+  .stopots-stage-head.compact-play-head .stopots-stage-sub { flex-wrap: wrap; font-size: 11px; }
+  .answer-grid.stopots-play-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    gap: 8px !important;
+    width: 100%;
+    min-height: 0;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 0 5px !important;
+  }
+  .answer-field.stopots-answer-card { min-width: 0; padding: 7px !important; }
+  .answer-field.stopots-answer-card label { font-size: 10px !important; }
+  .answer-field.stopots-answer-card .answer-input {
+    width: 100%;
+    min-width: 0;
+    height: 44px !important;
+    padding: 0 9px !important;
+    font-size: 15px !important;
+  }
+  .stopots-timer-bar { min-height: 34px; margin-top: 4px; }
+  .stopots-yellow-hex-btn { min-width: 0; width: min(100%, 420px); min-height: 50px; height: auto; padding: 7px 12px; }
+  .stopots-bottom-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    width: 100%;
+    min-height: 62px;
+    margin-top: 0;
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(43,32,78,.78), #2b204e 35%);
+    border-top: 1px solid rgba(255,248,232,.12);
+    border-radius: 0 0 12px 12px;
+  }
+
+  /* Lista de participantes horizontal: ocupa pouco espaço e não empurra a partida. */
+  .stopots-left-col { align-self: stretch; }
+  .stopots-left-col:not(:has(.stopots-col-header))::before {
+    content: "JOGADORES";
+    display: block;
+    margin: 0 0 7px;
+    color: #fff8e8;
+    font-size: 11px;
+    font-weight: 1000;
+    letter-spacing: .7px;
+    text-align: left;
+  }
+  .stopots-left-col .stopots-col-header { justify-content: flex-start; margin-bottom: 7px; font-size: 11px; }
+  .stopots-capacity-control { margin-bottom: 7px; }
+  .stopots-left-col .stopots-select,
+  .stopots-left-col .stopots-readonly-box { height: 42px; font-size: 14px; }
+  .stopots-slots-list {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 7px !important;
+    width: 100%;
+    max-height: none !important;
+    padding: 1px 1px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .stopots-slots-list .stopots-player-card {
+    flex: 0 0 150px;
+    min-width: 150px;
+    padding: 7px;
+  }
+  .stopots-slots-list .stopots-empty-slot { display: none !important; }
+  .stopots-player-card .player-avatar { width: 36px; height: 36px; flex-basis: 36px; }
+  .stopots-player-meta .player-name { font-size: 11px; }
+  .stopots-player-meta .player-detail { font-size: 9px; }
+
+  /* Chat com área de leitura maior e controles de tamanho acessíveis ao toque. */
+  .stopots-right-col.chat-panel {
+    display: grid !important;
+    grid-template-rows: auto minmax(130px,1fr) auto;
+    width: 100%;
+    height: 390px;
+    min-height: 390px;
+    max-height: 390px;
+    overflow: hidden;
+    padding: 10px;
+  }
+  .stopots-right-col .chat-panel-header { gap: 6px; padding-bottom: 8px; }
+  .chat-panel-heading { gap: 7px; }
+  .chat-header-mark { width: 28px; height: 28px; flex: 0 0 28px; }
+  .chat-panel-header strong { font-size: 10px; }
+  .chat-panel-header small { font-size: 9px; }
+  .chat-font-controls { gap: 2px; padding: 2px; }
+  .chat-font-btn { min-width: 36px; height: 36px; font-size: 14px; }
+  .stopots-right-col .stopots-chat-stage { min-height: 0; height: 100%; }
+  .stopots-right-col .chat-list { padding: 9px 7px 9px 2px; gap: 10px; }
+  .stopots-right-col .chat-message-avatar { width: 32px; height: 32px; }
+  .stopots-right-col .chat-message-bubble { padding: 8px 10px; line-height: 1.5; }
+  .stopots-right-col .stopots-chat-footer { gap: 8px; padding-top: 9px; }
+  .stopots-right-col .stopots-sticker-bar { gap: 5px; }
+  .stopots-right-col .sticker-face-btn { height: 39px; font-size: 20px; border-radius: 10px; }
+  .stopots-right-col .chat-input { height: 46px; font-size: 15px; }
+  .stopots-right-col .chat-send { flex-basis: 46px; width: 46px; height: 46px; }
+  .stopots-vote-stage { min-height: 180px; max-height: 52dvh; overflow-y: auto; gap: 12px !important; padding: 8px 2px; }
+  .stopots-pill-item.review-answer-row { width: calc(50% - 7px); min-width: 0; }
+  .stopots-word-pill { min-height: 44px !important; padding: 7px 9px; font-size: 13px !important; }
+  .stopots-word-pill .review-answer-word { font-size: 13px !important; }
+  .rules-modal-backdrop { align-items: flex-end; padding: 8px; }
+  .rules-modal { width: 100%; max-width: 100%; max-height: 92dvh; margin: 0; border-radius: 16px 16px 12px 12px; }
+}
+
+@media (max-width: 420px) {
+  .app-root { padding: 4px !important; }
+  .room-wrap.stopots-board { min-height: calc(100dvh - 8px); padding: 7px 6px 9px !important; border-radius: 13px; }
+  .stopots-topbar { gap: 6px; }
+  .stopots-topbar .topbar-brand .brand-name { font-size: 18px; }
+  .stopots-topbar .help-guide-btn { min-width: 40px; width: 40px; padding: 0; font-size: 0; }
+  .stopots-topbar .help-guide-btn .cartoon-icon { width: 19px; height: 19px; }
+  .stopots-topbar .stopots-exit-btn { min-width: 44px; padding: 0 7px; }
+  .stopots-topbar .stopots-top-ribbon { grid-template-columns: minmax(0,1fr) 58px minmax(0,1fr); height: 42px; }
+  .stopots-topbar .stopots-giant-hex { width: 58px !important; height: 58px !important; }
+  .stopots-topbar .ribbon-circle-btn { width: 32px; height: 32px; min-width: 32px; }
+  .stopots-left-col,
+  .stopots-center-col,
+  .stopots-right-col { padding: 9px; }
+  .stopots-right-col.chat-panel { height: 370px; min-height: 370px; max-height: 370px; }
+  .stopots-right-col .chat-panel-header small { display: none; }
+  .chat-font-btn { min-width: 34px; height: 34px; }
+  .stopots-right-col .sticker-face-btn { height: 36px; font-size: 18px; }
+  .answer-grid.stopots-play-grid { gap: 6px !important; }
+  .answer-field.stopots-answer-card .answer-input { height: 42px !important; }
+}
+
+/* Landscape phones: use the width without forcing the chat to dominate the viewport. */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 520px) {
+  .app-root { padding: 5px !important; }
+  .room-wrap.stopots-board { min-height: auto; }
+  .room-grid.stopots-3col-grid { display: grid !important; grid-template-columns: minmax(0,1.35fr) minmax(240px,.85fr) !important; }
+  .stopots-center-col { order: 1; grid-column: 1; }
+  .stopots-left-col { order: 2; grid-column: 1; }
+  .stopots-right-col.chat-panel { order: 3; grid-column: 2; grid-row: 1 / span 2; height: 340px; min-height: 340px; max-height: 340px; }
+  .stopots-slots-list { display: flex !important; flex-direction: row !important; overflow-x: auto; max-height: none !important; }
+  .stopots-slots-list .stopots-empty-slot { display: none !important; }
+}
+
+/* ======================================================================
+   1.7.1 — Prevent the game board from vertically centering past the viewport.
+   Chat rows stay inside their own scroll region; they never size the page.
+   ====================================================================== */
+.app-root:has(.room-wrap.stopots-board) {
+  display: block !important;
+  place-items: initial;
+  align-content: start;
+  min-height: 100vh;
+  padding: 10px 12px !important;
+}
+
+@media (min-width: 1041px) and (min-height: 560px) {
+  .app-root:has(.room-wrap.stopots-board) {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: 10px 12px !important;
+  }
+
+  .room-wrap.stopots-board {
+    flex: 1 1 auto;
+    width: min(100%, 1180px);
+    height: 100%;
+    min-height: 0 !important;
+    max-height: 100%;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+
+  .room-wrap.stopots-board > .stopots-topbar,
+  .room-wrap.stopots-board > .stopots-bottom-bar {
+    flex: 0 0 auto;
+  }
+
+  .room-wrap.stopots-board > .room-grid.stopots-3col-grid {
+    flex: 1 1 0%;
+    min-height: 0 !important;
+    height: auto;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    overflow: hidden;
+  }
+
+  .room-grid.stopots-3col-grid > .stopots-center-col {
+    min-height: 0 !important;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .room-grid.stopots-3col-grid > .stopots-right-col.chat-panel {
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    align-self: stretch;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+
+  .stopots-right-col .stopots-chat-stage {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .stopots-right-col .chat-list {
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
