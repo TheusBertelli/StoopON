@@ -1,3 +1,45 @@
+## 2.0.1 — Polimento final de interface e correções da v2.0
+
+- **Rolagem na tela de resultados:** corrigido o corte vertical das categorias expandidas em `.stopots-result-list` (`flex: 0 0 auto` em `.result-player` e rolagem interna livre em desktop e mobile) com preservação da posição de scroll.
+- **Roleta de sorteio sem spoiler:** a letra sorteada e os detalhes do modo Sobrecarga agora permanecem ocultos sob o marcador `?` enquanto a roda gira, revelando-se somente no instante exato em que a roleta para (`2,32s`), com fundo desfocado e respeito a `prefers-reduced-motion`.
+- **Barras de rolagem Sunset Game:** substituídas as scrollbars padrão do navegador em todo o site por barras personalizadas sem setas nativas, com trilho escuro e cursor amarelo/laranja (incluindo fallback dedicado para Firefox).
+- **Tela de votação centralizada:** cabeçalho, cartões de resposta e botão `AVANÇAR` agora ficam centralizados para facilitar a leitura; removido o risco atravessado que recaía sobre o texto de motivo de invalidação automática.
+- **Documentação:** `README.md` reescrito para lançamento final no GitHub.
+
+## 2.0.0 — Reformulação visual Sunset Game 2.0, Modo Sobrecarga e polimento geral
+
+### Novo Modo de Jogo — Sobrecarga (Overdrive)
+- Adicionado seletor de modo de jogo no lobby (**Clássico** ou **Sobrecarga**), controlado e validado integralmente no servidor (`lib/overdrive.js`).
+- **Categoria Dourada (2x):** cada rodada destaca uma categoria ativa valendo o dobro de pontos (`20` pts única / `10` pts repetida).
+- **Mutadores de Rodada:** sorteados sem repetição imediata — *Palavra Longa* (7+ letras = +3 pts), *Curto e Grosso* (máx. 6 letras), *Letra Banida* (letra secundária proibida) e *Tudo ou Nada* (-3 pts por erro ou em branco, piso 0).
+- **Pânico Pós-STOP (10s):** ao completar tudo e apertar STOP no modo Sobrecarga, os demais jogadores ganham até 10 segundos finais para salvar respostas; quem acionou o STOP ganha bônus de **+5 pts (STOP Perfeito)** se todas as suas respostas forem aprovadas.
+
+### Design e Experiência
+- Reformulação visual completa preservando a paleta **Sunset Game** (`#181124`, `#2b204e`, `#ffd000`, `#ff6b35`, `#fff8e8`) sem glow/neon, com estética de mesa arcade tátil e bordas nítidas.
+- Tela inicial reorganizada em dois blocos (vitrine de avatar com seletor rápido de todos os 9 personagens + entrada rápida e radar de salas públicas exibindo modo e avatar do anfitrião).
+- Barra superior compacta, eliminação de espaços mortos no lobby e na partida, cabeçalho do chat redesenhado sem espremer o subtítulo e lista de jogadores limpa.
+- Reorganização completa de `public/style.css` removendo camadas conflitantes herdadas, preservando chat em 3 faixas, alinhamento ao topo no desktop, acessibilidade (`--chat-font-size`, `prefers-reduced-motion`) e responsividade mobile/paisagem.
+
+### Novas Funcionalidades de Jogabilidade
+- **Retornar ao Lobby (`returnToLobby`):** ao fim da partida, o anfitrião pode voltar ao lobby mantendo os participantes para reconfigurar a sala sem recriá-la.
+- **Pacotes prontos de categorias no Lobby:** presets de 1 clique (*Clássico*, *Diversão*, *Cultura Pop* e *Tech & Games*).
+- **Validação visual ao vivo nos campos:** aviso discreto por categoria durante a digitação (letra inicial, palavra composta bloqueada, repetição ou regra do Mutador) sem travar a digitação nem alterar espaços.
+- **Fluxo turbo de teclado:** `Enter` salta para a próxima categoria vazia; `Ctrl + Enter` dispara `STOP!` quando tudo estiver preenchido.
+- **Progresso ao vivo dos rivais:** barra e contador `X/12` atualizados em tempo real nos cartões de jogadores via `playerProgress`.
+- **Prêmios de fim de partida (Awards):** *Dedo Mais Rápido*, *Mente Única*, *Rodada Explosiva* e *Mestre da Sobrecarga*.
+- **Áudio procedural via Web Audio API:** efeitos sintetizados para início de rodada, últimos 5 segundos, Pânico Pós-STOP, STOP, votação e pódio.
+
+### Correções de Bugs da 1.7.1
+- Corrigido o truncamento de nomes de avatares no servidor (`cleanText(payload.avatar, 32)` em vez de `8`), garantindo que todos os 9 avatares PNG selecionados sejam respeitados.
+- Corrigida a sobrescrita de votos manuais quando um lote tardio de `syncAnswers` chegava na janela de graça de 1,5 s da conferência.
+- Corrigido o avanço coletivo da conferência ao desconectar ou sair um jogador pendente (`tryAdvanceSharedReviewWhenReady`).
+- Removido o broadcast duplicado em `advanceReview` quando todos os participantes ficam prontos.
+- Completada a migração de identidade na reconexão (`migratePlayerIdentity`) para atualizar também `stoppedBy`, `panicTriggeredBy`, `lastRound.results`, `matchStats` e `matchAwards`.
+- Garantida a remoção do socket de salas anteriores ao criar ou entrar em outra sala sem sair previamente.
+- Corrigida a remoção do aviso `.chat-empty-state` e poda de nós antigos ao receber mensagens em tempo real via `newChatMessage`.
+- Limpeza completa de timers e overlays ao clicar em `SAIR`.
+- Uniformização do indicador de status de conexão na tela inicial e envio proativo de rascunhos ao zerar o relógio da rodada.
+
 ## 1.7.0 — Acessibilidade do chat e experiência mobile
 
 - Adicionados controles para diminuir, restaurar e aumentar a fonte do chat (12, 14, 16 e 18 px).

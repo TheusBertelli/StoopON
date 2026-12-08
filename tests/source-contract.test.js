@@ -59,10 +59,10 @@ test('review shows one shared category at a time and the server broadcasts vote 
   assert.match(server, /io\.to\(room\.code\)\.emit\('newChatMessage'/);
 });
 
-test('page uses version 1.7.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
-  assert.match(pkg, /"version": "1\.7\.1"/);
-  assert.match(html, /client\.js\?v=1\.7\.1/);
-  assert.match(html, /style\.css\?v=1\.7\.1/);
+test('page uses version 2.0.1 cache-busting, draws 12 match categories from up to 16 lobby categories, and updates votes in-place', () => {
+  assert.match(pkg, /"version": "2\.0\.1"/);
+  assert.match(html, /client\.js\?v=2\.0\.1/);
+  assert.match(html, /style\.css\?v=2\.0\.1/);
   assert.match(server, /MAX_LOBBY_CATEGORIES = 16/);
   assert.match(server, /MAX_MATCH_CATEGORIES = 12/);
   assert.match(server, /function drawMatchCategories/);
@@ -132,7 +132,7 @@ test('chat footer is constrained to its column and scene transitions respect red
   assert.match(css, /\.stopots-right-col \.chat-list > \* \{[\s\S]*?flex: 0 0 auto/);
   assert.match(css, /@media \(max-width: 1040px\)[\s\S]*?\.stopots-chat-stage \{ max-height: 150px; \}/);
   assert.match(css, /\.round-reveal-wheel-face/);
-  assert.match(html, /v=1\.7\.1/);
+  assert.match(html, /v=2\.0\.1/);
 });
 
 
@@ -170,7 +170,7 @@ test('Windows launcher waits for the local health endpoint before opening the ga
   assert.match(launcher, /node_modules\\express\\package\.json/);
   assert.match(launcher, /process\.versions\.node/);
   assert.match(launcher, /Invoke-RestMethod 'http:\/\/127\.0\.0\.1:%PORT%\/health'/);
-  assert.match(launcher, /r\.version -eq '1\.7\.1'/);
+  assert.match(launcher, /r\.version -eq '2\.0\.1'/);
   assert.match(launcher, /instancia antiga do StoopON!/);
   assert.match(launcher, /start \"\" \"http:\/\/127\.0\.0\.1:%PORT%\"/);
 });
@@ -272,7 +272,7 @@ test('1.7.0 offers persistent accessible chat font controls and mobile-first gam
   assert.match(html, /viewport-fit=cover/);
 });
 
-test('1.7.1 keeps an overflowing game board top-aligned and bounds desktop chat to the viewport', async () => {
+test('2.0.1 keeps an overflowing game board top-aligned and bounds desktop chat to the viewport', async () => {
   const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.app-root:has\(\.room-wrap\.stopots-board\)\s*\{[\s\S]*?display:\s*block\s*!important[\s\S]*?align-content:\s*start/);
   assert.match(css, /@media \(min-width:\s*1041px\) and \(min-height:\s*560px\)/);
@@ -280,4 +280,42 @@ test('1.7.1 keeps an overflowing game board top-aligned and bounds desktop chat 
   assert.match(css, /\.room-wrap\.stopots-board > \.room-grid\.stopots-3col-grid\s*\{[\s\S]*?flex:\s*1 1 0%[\s\S]*?min-height:\s*0\s*!important[\s\S]*?grid-template-rows:\s*minmax\(0, 1fr\)/);
   assert.match(css, /\.room-grid\.stopots-3col-grid > \.stopots-right-col\.chat-panel\s*\{[\s\S]*?height:\s*100%\s*!important[\s\S]*?min-height:\s*0\s*!important[\s\S]*?overflow:\s*hidden/);
   assert.match(css, /\.stopots-right-col \.chat-list\s*\{[\s\S]*?overflow-y:\s*auto[\s\S]*?overscroll-behavior:\s*contain/);
+});
+
+
+test('2.0.1 fixes avatar length truncation, preserves manual votes in grace window and advances review on disconnect', () => {
+  assert.match(server, /cleanText\(payload\.avatar,\s*32\)/);
+  assert.doesNotMatch(server, /cleanText\(payload\.avatar,\s*8\)/);
+  assert.match(server, /function syncDefaultReviewVotesForPlayer\(room,\s*owner\)/);
+  assert.match(server, /syncDefaultReviewVotesForPlayer\(room,\s*player\)/);
+  assert.match(server, /function detachSocketFromOtherRooms\(socket/);
+  assert.match(server, /function markPlayerDisconnected[\s\S]*?tryAdvanceSharedReviewWhenReady\(room\)/);
+  assert.match(server, /function removePlayer[\s\S]*?tryAdvanceSharedReviewWhenReady\(room\)/);
+});
+
+test('2.0.1 adds Overdrive (Sobrecarga) mode, returnToLobby, category presets and match awards', () => {
+  assert.match(server, /from '\.\/lib\/overdrive\.js'/);
+  assert.match(server, /gameMode:\s*'classico'/);
+  assert.match(server, /socket\.on\('returnToLobby'/);
+  assert.match(server, /room\.panicActive = true/);
+  assert.match(server, /computeMatchAwards/);
+  assert.match(client, /data-setting="gameMode"/);
+  assert.match(client, /data-action="apply-category-preset"/);
+  assert.match(client, /data-action="return-lobby"/);
+  assert.match(client, /function renderOverdriveHud\(\)/);
+  assert.match(client, /function getLiveFieldWarning\(/);
+  assert.match(client, /match-awards-grid/);
+});
+
+
+test('2.0.1 fixes results scrolling, delays roulette letter reveal until spin ends, styles custom scrollbars and centers review cards', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(client, /let roundRevealLanded = false/);
+  assert.match(client, /round-reveal-mystery/);
+  assert.match(client, /id="results-scroll-list"/);
+  assert.match(css, /\.stopots-result-list > \.result-player\s*\{[\s\S]*?flex:\s*0 0 auto/);
+  assert.match(css, /\*::-webkit-scrollbar-thumb\s*\{/);
+  assert.match(css, /\*::-webkit-scrollbar-button\s*\{[\s\S]*?display:\s*none/);
+  assert.match(css, /\.stopots-vote-stage\s*\{[\s\S]*?justify-content:\s*center[\s\S]*?align-content:\s*flex-start !important/);
+  assert.match(css, /\.round-letter-reveal-card\.is-revealed \.round-reveal-letter\s*\{[\s\S]*?opacity:\s*1/);
 });

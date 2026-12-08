@@ -11,6 +11,17 @@ import {
   getReviewCategoryDuration,
   snapshotSharedReviewProgress
 } from './lib/review-timer.js';
+import {
+  GAME_MODES,
+  OVERDRIVE_PANIC_SECONDS,
+  OVERDRIVE_STOP_PERFECT_BONUS,
+  computeMatchAwards,
+  computeOverdriveAnswerScore,
+  computePanicDeadline,
+  getOverdriveInvalidReason,
+  pickGoldenCategory,
+  pickRoundMutator
+} from './lib/overdrive.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,7 +34,7 @@ const io = new Server(httpServer, {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '2.0.1';
 const MAX_PLAYERS = 50;
 const MAX_LOBBY_CATEGORIES = 16;
 const MAX_MATCH_CATEGORIES = 12;
@@ -131,11 +142,13 @@ function getPublicRooms() {
       return {
         id: room.id,
         hostName: host?.name || 'Anfitrião',
+        hostAvatar: host?.avatar || AVATARS[0],
         playerCount,
         reservedCount: room.players.length,
         maxPlayers,
         rounds: room.settings.rounds,
         duration: room.settings.duration,
+        gameMode: room.settings.gameMode || 'classico',
         categoryCount: room.settings.categories.length,
         createdAt: room.createdAt,
         canJoin: hostConnected && room.players.length < maxPlayers
@@ -164,6 +177,7 @@ function makeCode() {
 
 function defaultSettings() {
   return {
+    gameMode: 'classico',
     rounds: 8,
     duration: 90,
     maxPlayers: 10,
@@ -174,6 +188,26 @@ function defaultSettings() {
     compoundWords: true,
     noRepeatWords: true
   };
+}
+
+function ensurePlayerStats(room, playerId) {
+  room.matchStats ??= {};
+  if (!room.matchStats[playerId]) {
+    room.matchStats[playerId] = {
+      stops: 0,
+      uniqueAnswers: 0,
+      bestRoundPoints: 0,
+      overdriveBonusPoints: 0
+    };
+  }
+  return room.matchStats[playerId];
+}
+
+function resetMatchStats(room) {
+  room.matchStats = {};
+  for (const player of room.players) {
+    ensurePlayerStats(room, player.id);
+  }
 }
 
 function makeRoom(hostSocket, name, preferredAvatar = null) {
@@ -199,12 +233,22 @@ function makeRoom(hostSocket, name, preferredAvatar = null) {
     reviewDuration: 12,
     reviewCategoryDuration: 12,
     reviewProgress: null,
+    goldenCategory: null,
+    lastGoldenCategory: null,
+    mutator: null,
+    lastMutatorId: null,
+    panicActive: false,
+    panicEndsAt: null,
+    panicTriggeredBy: null,
     timer: null,
-    chat: [{ id: randomUUID(), system: true, text: `${name} criou a sala.`, at: Date.now() }],
+    chat: [{ id: randomUUID(), system: true, text: `${player.name} criou a sala.`, at: Date.now() }],
     lastRound: null,
     finalRanking: null,
+    matchAwards: [],
+    matchStats: {},
     stoppedBy: null
   };
+  ensurePlayerStats(room, player.id);
   rooms.set(code, room);
   return room;
 }
@@ -229,6 +273,16 @@ function makePlayer(id, name, isHost = false, preferredAvatar = null) {
 
 function getPlayer(room, socketId) {
   return room?.players.find(player => player.id === socketId);
+}
+
+function detachSocketFromOtherRooms(socket, keepCode = null) {
+  for (const existingRoom of [...rooms.values()]) {
+    if (keepCode && existingRoom.code === keepCode) continue;
+    if (getPlayer(existingRoom, socket.id)) {
+      socket.leave(existingRoom.code);
+      removePlayer(existingRoom, socket.id);
+    }
+  }
 }
 
 function addChat(room, text, system = false, player = null, extra = {}) {
@@ -257,6 +311,10 @@ function automaticInvalidReason(room, player, category) {
     );
     if (repeatedInOtherCategory) return 'Palavra repetida em outra categoria';
   }
+  if (room.settings.gameMode === 'sobrecarga' && room.mutator) {
+    const overdriveReason = getOverdriveInvalidReason(room.mutator, value);
+    if (overdriveReason) return overdriveReason;
+  }
   return null;
 }
 
@@ -281,14 +339,16 @@ function roomSnapshot(room, viewerId) {
       const votes = room.phase === 'results' || room.phase === 'finished'
         ? (room.lastRound?.votes?.[player.id]?.[category] ?? {})
         : (room.votes?.[player.id]?.[category] ?? {});
+      const invalidReason = automaticInvalidReason(room, player, category);
       return {
         playerId: player.id,
         playerName: player.name,
         avatar: player.avatar,
         category,
         value,
-        structuralValid: !automaticInvalidReason(room, player, category),
-        invalidReason: automaticInvalidReason(room, player, category),
+        structuralValid: !invalidReason,
+        invalidReason,
+        isGolden: Boolean(room.settings.gameMode === 'sobrecarga' && room.goldenCategory === category),
         validVotes: Object.values(votes).filter(Boolean).length,
         invalidVotes: Object.values(votes).filter(vote => vote === false).length,
         myVote: votes[viewerId] ?? null
@@ -315,6 +375,7 @@ function roomSnapshot(room, viewerId) {
     players,
     settings: {
       ...room.settings,
+      gameMode: room.settings.gameMode || 'classico',
       maxPlayers: effectiveMaxPlayers,
       categories: [...room.settings.categories],
       lobbyCategoryCount: (room.lobbyCategories || room.settings.categories).length,
@@ -324,6 +385,11 @@ function roomSnapshot(room, viewerId) {
     },
     round: room.round,
     letter: room.letter,
+    goldenCategory: room.settings.gameMode === 'sobrecarga' ? room.goldenCategory : null,
+    mutator: room.settings.gameMode === 'sobrecarga' ? room.mutator : null,
+    panicActive: Boolean(room.panicActive),
+    panicEndsAt: room.panicActive ? room.panicEndsAt : null,
+    panicTriggeredBy: room.panicActive ? room.panicTriggeredBy : null,
     roundEndsAt: room.roundEndsAt,
     answerSyncGraceUntil: room.answerSyncGraceUntil,
     reviewEndsAt: room.phase === 'review' ? sharedReviewProgress?.endsAt ?? null : null,
@@ -337,6 +403,7 @@ function roomSnapshot(room, viewerId) {
     answerCards,
     lastRound: room.lastRound,
     finalRanking: room.finalRanking,
+    matchAwards: room.matchAwards || [],
     stoppedBy: room.stoppedBy,
     maxPlayers: effectiveMaxPlayers
   };
@@ -392,6 +459,8 @@ function finishRound(room) {
   room.phase = 'results';
   room.reviewEndsAt = null;
   room.reviewProgress = null;
+  room.panicActive = false;
+  room.panicEndsAt = null;
   addChat(room, `Pontuação da rodada ${room.round} calculada.`, true);
   broadcastRoom(room);
 }
@@ -412,8 +481,8 @@ function tryAdvanceSharedReviewWhenReady(room) {
   if (room.phase !== 'review' || !room.reviewProgress || room.reviewProgress.completed) return false;
   const eligible = getReviewEligiblePlayers(room);
   const ready = new Set(room.reviewProgress.readyPlayerIds || []);
-  for (const player of eligible) if (ready.has(player.id)) continue;
   if (!eligible.length || eligible.some(player => !ready.has(player.id))) return false;
+
   const expectedIndex = room.reviewProgress.currentIndex;
   const expectedEndsAt = room.reviewProgress.endsAt;
   const transition = advanceSharedReviewProgress(room.reviewProgress, Date.now(), { force: true });
@@ -470,6 +539,10 @@ function drawMatchCategories(room) {
   }
 }
 
+function cryptoRng() {
+  return randomInt(0, 1_000_000) / 1_000_000;
+}
+
 function startRound(room) {
   clearRoomTimer(room);
   room.reviewProgress = null;
@@ -481,13 +554,39 @@ function startRound(room) {
   room.reviewEndsAt = null;
   room.lastRound = null;
   room.stoppedBy = null;
+  room.panicActive = false;
+  room.panicEndsAt = null;
+  room.panicTriggeredBy = null;
   room.votes = {};
+
+  if (room.settings.gameMode === 'sobrecarga') {
+    room.goldenCategory = pickGoldenCategory(room.settings.categories, room.lastGoldenCategory, cryptoRng);
+    room.lastGoldenCategory = room.goldenCategory;
+    room.mutator = pickRoundMutator(room.letter, room.lastMutatorId, cryptoRng);
+    room.lastMutatorId = room.mutator?.id || null;
+  } else {
+    room.goldenCategory = null;
+    room.mutator = null;
+  }
+
   for (const player of room.players) {
     player.answers = {};
+    ensurePlayerStats(room, player.id);
   }
-  addChat(room, `Rodada ${room.round} começou! A letra é ${room.letter}.`, true);
+
+  if (room.settings.gameMode === 'sobrecarga' && room.mutator) {
+    addChat(
+      room,
+      `Rodada ${room.round} (Sobrecarga)! Letra ${room.letter} · Dourada 2x: ${room.goldenCategory} · Mutador: ${room.mutator.name}.`,
+      true
+    );
+  } else {
+    addChat(room, `Rodada ${room.round} começou! A letra é ${room.letter}.`, true);
+  }
+
   // A half-second grace lets the last debounced input batch reach the server at zero.
   room.timer = setTimeout(() => endRound(room, 'tempo'), room.settings.duration * 1000 + 500);
+  room.timer.unref?.();
   broadcastRoom(room);
   broadcastPublicRooms();
 }
@@ -509,13 +608,37 @@ function initializeDefaultReviewVotes(room) {
   }
 }
 
+function syncDefaultReviewVotesForPlayer(room, owner) {
+  room.votes ??= {};
+  room.votes[owner.id] ??= {};
+  for (const category of room.settings.categories) {
+    const value = String(owner.answers[category] ?? '').trim();
+    const existingVotes = room.votes[owner.id][category] ?? {};
+    if (!value) {
+      room.votes[owner.id][category] = {};
+      continue;
+    }
+    const defaultValid = !automaticInvalidReason(room, owner, category);
+    room.votes[owner.id][category] = { ...existingVotes };
+    for (const voter of room.players) {
+      if (voter.id === owner.id) continue;
+      if (!Object.prototype.hasOwnProperty.call(room.votes[owner.id][category], voter.id)) {
+        room.votes[owner.id][category][voter.id] = defaultValid;
+      }
+    }
+  }
+}
+
 function endRound(room, reason = 'stop', stopperPlayer = null) {
   if (room.phase !== 'playing') return;
+  const wasPanic = Boolean(room.panicActive);
   clearRoomTimer(room);
   room.phase = 'review';
   room.roundEndsAt = null;
-  // On timeout, accept a short network grace for the final debounced answer batch.
-  room.answerSyncGraceUntil = reason === 'tempo' ? Date.now() + 1500 : 0;
+  room.panicActive = false;
+  room.panicEndsAt = null;
+  // On timeout or post-STOP panic end, accept a short network grace for the final debounced answer batch.
+  room.answerSyncGraceUntil = (reason === 'tempo' || wasPanic) ? Date.now() + 1500 : 0;
   const connectedCount = Math.max(2, room.players.filter(player => player.connected !== false).length);
   room.reviewCategoryDuration = getReviewCategoryDuration(connectedCount);
   room.reviewDuration = room.reviewCategoryDuration;
@@ -523,45 +646,45 @@ function endRound(room, reason = 'stop', stopperPlayer = null) {
   room.reviewEndsAt = room.reviewProgress.endsAt;
   initializeDefaultReviewVotes(room);
   scheduleSharedReviewTimer(room);
-  if (reason === 'stop' && stopperPlayer) {
-    room.stoppedBy = { id: stopperPlayer.id, name: stopperPlayer.name, avatar: stopperPlayer.avatar };
-    addChat(room, `${stopperPlayer.name} gritou STOP!`, true, stopperPlayer, { isStopAlert: true });
+
+  const effectiveStopper = stopperPlayer || room.panicTriggeredBy || null;
+  if (reason === 'stop' && effectiveStopper) {
+    room.stoppedBy = { id: effectiveStopper.id, name: effectiveStopper.name, avatar: effectiveStopper.avatar };
+    if (!wasPanic) {
+      const stats = ensurePlayerStats(room, effectiveStopper.id);
+      stats.stops += 1;
+    }
+    addChat(room, `${effectiveStopper.name} gritou STOP!`, true, effectiveStopper, { isStopAlert: true });
   } else {
     room.stoppedBy = null;
     addChat(room, reason === 'tempo' ? 'O tempo acabou! Hora de conferir as respostas.' : 'STOP! Rodada encerrada. Hora de conferir as respostas.', true);
   }
+  room.panicTriggeredBy = null;
   broadcastRoom(room);
 }
 
 function evaluateRound(room) {
+  const isOverdrive = room.settings.gameMode === 'sobrecarga';
   const invalidByRule = new Set();
   for (const player of room.players) {
-    const seen = new Map();
     for (const category of room.settings.categories) {
-      const value = String(player.answers[category] ?? '').trim();
-      const normalized = normalizeWord(value);
-      if (!normalized || !startsWithLetter(value, room.letter)) {
+      if (automaticInvalidReason(room, player, category)) {
         invalidByRule.add(`${player.id}::${category}`);
-        continue;
-      }
-      if (!room.settings.compoundWords && /[\s-]/.test(value)) invalidByRule.add(`${player.id}::${category}`);
-      if (room.settings.noRepeatWords) {
-        if (seen.has(normalized)) {
-          invalidByRule.add(`${player.id}::${category}`);
-          invalidByRule.add(`${player.id}::${seen.get(normalized)}`);
-        } else {
-          seen.set(normalized, category);
-        }
       }
     }
   }
 
   const results = [];
-  const answerPoints = {};
   const voteSnapshot = {};
   for (const player of room.players) {
     const cells = {};
-    let total = 0;
+    let positivePoints = 0;
+    let penaltyTotal = 0;
+    let goldenBonusTotal = 0;
+    let longWordBonusTotal = 0;
+    let uniqueCount = 0;
+    let approvedCount = 0;
+
     for (const category of room.settings.categories) {
       const value = String(player.answers[category] ?? '').trim();
       const key = `${player.id}::${category}`;
@@ -569,8 +692,9 @@ function evaluateRound(room) {
       const votes = room.votes?.[player.id]?.[category] ?? {};
       const invalidVotes = Object.values(votes).filter(vote => vote === false).length;
       const validVotes = Object.values(votes).filter(Boolean).length;
-      let points = 0;
+      let basePoints = 0;
       let status = 'blank';
+
       if (value) {
         if (invalidByRule.has(key)) {
           status = 'invalid';
@@ -581,30 +705,101 @@ function evaluateRound(room) {
             !invalidByRule.has(`${other.id}::${category}`) && String(other.answers[category] ?? '').trim() &&
             !(Object.values(room.votes?.[other.id]?.[category] ?? {}).filter(vote => vote === false).length >
               Object.values(room.votes?.[other.id]?.[category] ?? {}).filter(Boolean).length));
-          points = matches.length > 1 ? 5 : 10;
+          basePoints = matches.length > 1 ? 5 : 10;
           status = matches.length > 1 ? 'repeated' : 'valid';
+          approvedCount += 1;
+          if (status === 'valid') uniqueCount += 1;
         }
       }
-      total += points;
-      cells[category] = { value, points, status, validVotes, invalidVotes };
+
+      let points = basePoints;
+      let isGolden = false;
+      let goldenBonus = 0;
+      let longWordBonus = 0;
+      let penalty = 0;
+
+      if (isOverdrive) {
+        const overdriveCell = computeOverdriveAnswerScore({
+          basePoints,
+          status,
+          category,
+          goldenCategory: room.goldenCategory,
+          mutator: room.mutator,
+          value
+        });
+        points = overdriveCell.points;
+        isGolden = overdriveCell.isGolden;
+        goldenBonus = overdriveCell.goldenBonus;
+        longWordBonus = overdriveCell.longWordBonus;
+        penalty = overdriveCell.penalty;
+        goldenBonusTotal += goldenBonus;
+        longWordBonusTotal += longWordBonus;
+        penaltyTotal += penalty;
+      }
+
+      positivePoints += points;
+      cells[category] = {
+        value,
+        points,
+        basePoints,
+        status,
+        isGolden,
+        goldenBonus,
+        longWordBonus,
+        penalty,
+        validVotes,
+        invalidVotes
+      };
     }
-    answerPoints[player.id] = cells;
+
+    const stopPerfectBonus = isOverdrive &&
+      room.stoppedBy?.id === player.id &&
+      room.settings.categories.length > 0 &&
+      approvedCount === room.settings.categories.length
+      ? OVERDRIVE_STOP_PERFECT_BONUS
+      : 0;
+
+    const total = Math.max(0, positivePoints + stopPerfectBonus - penaltyTotal);
     player.score += total;
+
+    const stats = ensurePlayerStats(room, player.id);
+    stats.uniqueAnswers += uniqueCount;
+    stats.bestRoundPoints = Math.max(stats.bestRoundPoints, total);
+    stats.overdriveBonusPoints += goldenBonusTotal + longWordBonusTotal + stopPerfectBonus;
+
     results.push({
       id: player.id,
       name: player.name,
       avatar: player.avatar,
       roundPoints: total,
       totalScore: player.score,
+      overdriveSummary: isOverdrive
+        ? {
+            stopPerfectBonus,
+            goldenBonus: goldenBonusTotal,
+            longWordBonus: longWordBonusTotal,
+            penaltyTotal
+          }
+        : null,
       answers: cells
     });
   }
+
   for (const [playerId, categories] of Object.entries(room.votes ?? {})) {
     voteSnapshot[playerId] = {};
     for (const [category, votes] of Object.entries(categories)) voteSnapshot[playerId][category] = { ...votes };
   }
   results.sort((a, b) => b.roundPoints - a.roundPoints || b.totalScore - a.totalScore || a.name.localeCompare(b.name, 'pt-BR'));
-  return { letter: room.letter, round: room.round, results, votes: voteSnapshot, completedAt: Date.now() };
+  return {
+    letter: room.letter,
+    round: room.round,
+    gameMode: room.settings.gameMode || 'classico',
+    goldenCategory: isOverdrive ? room.goldenCategory : null,
+    mutator: isOverdrive ? room.mutator : null,
+    results,
+    votes: voteSnapshot,
+    completedAt: Date.now()
+  };
 }
 
 function validateSettings(input, current, currentPlayersCount = 1) {
@@ -645,6 +840,7 @@ function validateSettings(input, current, currentPlayersCount = 1) {
 
   const validStopModes = ['padrao', 'rigoroso', 'livre'];
   const stopMode = validStopModes.includes(source.stopMode) ? source.stopMode : (current.stopMode || 'padrao');
+  const gameMode = GAME_MODES.includes(source.gameMode) ? source.gameMode : (current.gameMode || 'classico');
 
   let compoundWords = source.compoundWords === undefined ? current.compoundWords : Boolean(source.compoundWords);
   let noRepeatWords = source.noRepeatWords === undefined ? current.noRepeatWords : Boolean(source.noRepeatWords);
@@ -662,6 +858,7 @@ function validateSettings(input, current, currentPlayersCount = 1) {
   }
 
   return {
+    gameMode,
     rounds: Math.max(1, Math.min(20, Number.parseInt(source.rounds, 10) || current.rounds)),
     duration: Math.max(30, Math.min(180, Number.parseInt(source.duration, 10) || current.duration)),
     maxPlayers,
@@ -691,7 +888,11 @@ function removePlayer(room, socketId) {
     broadcastPublicRooms();
     return;
   }
-  broadcastRoom(room);
+  if (room.reviewProgress?.readyPlayerIds) {
+    room.reviewProgress.readyPlayerIds = room.reviewProgress.readyPlayerIds.filter(id => id !== socketId);
+  }
+  const advanced = tryAdvanceSharedReviewWhenReady(room);
+  if (!advanced) broadcastRoom(room);
   broadcastPublicRooms();
 }
 
@@ -700,17 +901,25 @@ function markPlayerDisconnected(room, socketId) {
   if (!player) return;
   player.connected = false;
   addChat(room, `${player.name} perdeu a conexão. A vaga ficará reservada por 45 segundos.`, true);
-  broadcastRoom(room);
+  const advanced = tryAdvanceSharedReviewWhenReady(room);
+  if (!advanced) broadcastRoom(room);
   broadcastPublicRooms();
   player.disconnectTimer = setTimeout(() => {
     const current = room.players.find(item => item.sessionToken === player.sessionToken);
     if (current && !current.connected) removePlayer(room, current.id);
   }, 45000);
+  player.disconnectTimer.unref?.();
 }
 
 function migratePlayerIdentity(room, oldId, newId) {
   if (oldId === newId) return;
   if (room.hostId === oldId) room.hostId = newId;
+  if (room.stoppedBy?.id === oldId) room.stoppedBy.id = newId;
+  if (room.panicTriggeredBy?.id === oldId) room.panicTriggeredBy.id = newId;
+  if (room.matchStats?.[oldId]) {
+    room.matchStats[newId] = room.matchStats[oldId];
+    delete room.matchStats[oldId];
+  }
   if (room.votes?.[oldId]) {
     room.votes[newId] = room.votes[oldId];
     delete room.votes[oldId];
@@ -735,10 +944,14 @@ function migratePlayerIdentity(room, oldId, newId) {
       }
     }
   }
+  for (const entry of room.lastRound?.results ?? []) {
+    if (entry.id === oldId) entry.id = newId;
+  }
   if (room.reviewProgress?.readyPlayerIds) {
     room.reviewProgress.readyPlayerIds = room.reviewProgress.readyPlayerIds.map(id => id === oldId ? newId : id);
   }
   for (const entry of room.finalRanking ?? []) if (entry.id === oldId) entry.id = newId;
+  for (const award of room.matchAwards ?? []) if (award.playerId === oldId) award.playerId = newId;
 }
 
 io.on('connection', socket => {
@@ -767,7 +980,8 @@ io.on('connection', socket => {
   socket.on('createRoom', (payload = {}, callback = () => {}) => {
     const name = cleanText(payload.name, 20);
     if (!name) return callback({ ok: false, error: 'Digite seu apelido para continuar.' });
-    const room = makeRoom(socket, name, cleanText(payload.avatar, 8));
+    detachSocketFromOtherRooms(socket);
+    const room = makeRoom(socket, name, cleanText(payload.avatar, 32));
     socket.join(room.code);
     callback({ ok: true, code: room.code, roomId: room.id, token: room.players[0].sessionToken });
     broadcastRoom(room);
@@ -784,10 +998,12 @@ io.on('connection', socket => {
     const roomMax = Math.max(2, Math.min(MAX_PLAYERS, Number(room.settings.maxPlayers) || 10));
     if (room.players.length >= roomMax) return callback({ ok: false, error: 'Essa sala já está cheia.' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Essa partida já começou. Entre em outra sala.' });
-    const player = makePlayer(socket.id, name, false, cleanText(payload.avatar, 8));
+    detachSocketFromOtherRooms(socket, room.code);
+    const player = makePlayer(socket.id, name, false, cleanText(payload.avatar, 32));
     room.players.push(player);
+    ensurePlayerStats(room, player.id);
     socket.join(room.code);
-    addChat(room, `${name} entrou na sala.`, true);
+    addChat(room, `${player.name} entrou na sala.`, true);
     callback({ ok: true, code: room.code, roomId: room.id, token: player.sessionToken });
     broadcastRoom(room);
     broadcastPublicRooms();
@@ -817,8 +1033,12 @@ io.on('connection', socket => {
     room.gameId = randomUUID();
     room.round = 0;
     room.letterQueue = [];
+    room.lastGoldenCategory = null;
+    room.lastMutatorId = null;
     for (const player of room.players) player.score = 0;
     room.finalRanking = null;
+    room.matchAwards = [];
+    resetMatchStats(room);
     drawMatchCategories(room);
     callback({ ok: true });
     startRound(room);
@@ -841,7 +1061,7 @@ io.on('connection', socket => {
     const filledCount = Object.values(player.answers).filter(value => String(value).trim()).length;
     callback({ ok: true, filledCount });
     if (canSyncFinalBatch) {
-      initializeDefaultReviewVotes(room);
+      syncDefaultReviewVotesForPlayer(room, player);
       broadcastRoom(room);
     } else {
       socket.to(room.code).emit('playerProgress', { code: room.code, playerId: player.id, filledCount });
@@ -866,6 +1086,7 @@ io.on('connection', socket => {
     const player = getPlayer(room, socket.id);
     if (!room || !player) return callback({ ok: false, error: 'Você não está nessa sala.' });
     if (room.phase !== 'playing') return callback({ ok: false, error: 'A rodada já foi encerrada.' });
+    if (room.panicActive) return callback({ ok: false, error: 'A contagem final de Pânico Pós-STOP já está ativa!' });
 
     const missingCategories = room.settings.categories.filter(category =>
       !String(player.answers[category] ?? '').trim()
@@ -876,6 +1097,34 @@ io.on('connection', socket => {
         error: `Complete todas as categorias antes de apertar STOP! (${missingCategories.length} faltando).`,
         missingCategories
       });
+    }
+
+    if (room.settings.gameMode === 'sobrecarga') {
+      const panic = computePanicDeadline(room.roundEndsAt, Date.now(), OVERDRIVE_PANIC_SECONDS);
+      if (panic.shouldTriggerPanic) {
+        room.panicActive = true;
+        room.panicEndsAt = panic.panicEndsAt;
+        room.roundEndsAt = panic.panicEndsAt;
+        room.panicTriggeredBy = { id: player.id, name: player.name, avatar: player.avatar };
+        room.stoppedBy = { id: player.id, name: player.name, avatar: player.avatar };
+        const stats = ensurePlayerStats(room, player.id);
+        stats.stops += 1;
+        clearRoomTimer(room);
+        room.timer = setTimeout(() => {
+          const currentStopper = getPlayer(room, room.panicTriggeredBy?.id) || room.panicTriggeredBy;
+          endRound(room, 'stop', currentStopper);
+        }, panic.remainingMs + 450);
+        room.timer.unref?.();
+        addChat(
+          room,
+          `PÂNICO PÓS-STOP! ${player.name} completou tudo — ${Math.ceil(panic.remainingMs / 1000)}s finais para salvar respostas!`,
+          true,
+          player
+        );
+        callback({ ok: true, panicActive: true, panicEndsAt: panic.panicEndsAt });
+        broadcastRoom(room);
+        return;
+      }
     }
 
     callback({ ok: true });
@@ -944,8 +1193,12 @@ io.on('connection', socket => {
     const readyCount = room.reviewProgress.readyPlayerIds.filter(id => eligible.some(player => player.id === id)).length;
     const allReady = readyCount === eligible.length;
     callback({ ok: true, waiting: !allReady, readyCount, totalPlayers: eligible.length });
-    broadcastRoom(room);
-    if (allReady) tryAdvanceSharedReviewWhenReady(room);
+    if (allReady) {
+      const advanced = tryAdvanceSharedReviewWhenReady(room);
+      if (!advanced) broadcastRoom(room);
+    } else {
+      broadcastRoom(room);
+    }
   });
 
   // Finalization is controlled exclusively by the room-wide timer.
@@ -963,7 +1216,8 @@ io.on('connection', socket => {
       room.finalRanking = [...room.players]
         .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pt-BR'))
         .map((player, index) => ({ position: index + 1, id: player.id, name: player.name, avatar: player.avatar, score: player.score }));
-      addChat(room, 'Partida finalizada! Confira a classificação.', true);
+      room.matchAwards = computeMatchAwards(room.players, room.matchStats, room.settings.gameMode || 'classico');
+      addChat(room, 'Partida finalizada! Confira a classificação e os destaques.', true);
       broadcastRoom(room);
     } else {
       callback({ ok: true });
@@ -982,12 +1236,53 @@ io.on('connection', socket => {
     room.gameId = randomUUID();
     room.round = 0;
     room.letterQueue = [];
+    room.lastGoldenCategory = null;
+    room.lastMutatorId = null;
     room.finalRanking = null;
+    room.matchAwards = [];
     room.lastRound = null;
     for (const player of room.players) player.score = 0;
+    resetMatchStats(room);
     drawMatchCategories(room);
     callback({ ok: true });
     startRound(room);
+  });
+
+  socket.on('returnToLobby', (payload = {}, callback = () => {}) => {
+    const room = rooms.get(cleanText(payload.code, ROOM_CODE_LENGTH).toUpperCase());
+    if (!room || !getPlayer(room, socket.id)) return callback({ ok: false, error: 'Você não está nessa sala.' });
+    if (room.hostId !== socket.id) return callback({ ok: false, error: 'Somente o anfitrião pode voltar ao lobby.' });
+    if (room.phase !== 'finished') return callback({ ok: false, error: 'Só é possível voltar ao lobby após o término da partida.' });
+    clearRoomTimer(room);
+    room.phase = 'lobby';
+    room.round = 0;
+    room.letter = null;
+    room.letterQueue = [];
+    room.roundEndsAt = null;
+    room.reviewEndsAt = null;
+    room.reviewProgress = null;
+    room.goldenCategory = null;
+    room.mutator = null;
+    room.panicActive = false;
+    room.panicEndsAt = null;
+    room.panicTriggeredBy = null;
+    room.stoppedBy = null;
+    room.lastRound = null;
+    room.finalRanking = null;
+    room.matchAwards = [];
+    room.votes = {};
+    if (Array.isArray(room.lobbyCategories) && room.lobbyCategories.length >= 3) {
+      room.settings.categories = [...room.lobbyCategories];
+    }
+    for (const player of room.players) {
+      player.score = 0;
+      player.answers = {};
+    }
+    resetMatchStats(room);
+    addChat(room, 'A sala voltou para o lobby de configurações.', true);
+    callback({ ok: true });
+    broadcastRoom(room);
+    broadcastPublicRooms();
   });
 
   socket.on('chatMessage', (payload = {}, callback = () => {}) => {
@@ -1036,7 +1331,7 @@ httpServer.on('error', error => {
 httpServer.listen(PORT, '0.0.0.0', () => {
   const addressInfo = httpServer.address();
   const activePort = typeof addressInfo === 'object' && addressInfo ? addressInfo.port : PORT;
-  console.log(`\n🎯 StoopON! iniciado com sucesso.`);
+  console.log(`\nStoopON! v${APP_VERSION} iniciado com sucesso.`);
   console.log(`Acesso neste computador: http://127.0.0.1:${activePort}`);
   console.log(`Verificação do servidor: http://127.0.0.1:${activePort}/health`);
   const lanAddresses = getLanAddresses();

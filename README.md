@@ -1,98 +1,86 @@
-# StoopON! — jogo multiplayer para rede local (LAN)
+# StoopON!
 
-Jogo de Stop / Adedonha em tempo real, feito com Node.js, Express e Socket.IO. O computador de uma pessoa inicia o servidor local da partida; os outros dispositivos acessam esse mesmo computador pela rede Wi-Fi/Ethernet. Não exige cadastro, banco de dados ou servidor central na internet.
+Jogo multiplayer de Stop / Adedonha feito para rodar direto na rede local (LAN), sem precisar de servidor externo, conta ou banco de dados. Um computador sobe o servidor Node.js e o resto do pessoal entra pelo navegador — no PC ou no celular — usando o IP local.
 
-## Recursos implementados
+## Como rodar
 
-- Criação de salas públicas no computador anfitrião.
-- Botão **PROCURAR SALAS** para listar as salas abertas no servidor local acessado pelo navegador.
-- Entrada direta em uma sala pública, sem digitar código e sem tela de prévia.
-- Link de convite contendo o IP e a porta do anfitrião, com identificação automática da sala.
-- Até 50 jogadores por sala.
-- Lobby com lista de participantes e painel de configurações do anfitrião.
-- Configuração pelo anfitrião de rodadas (1 a 20), tempo (30 a 180 segundos), letras K/W/Y, nomes compostos, repetição de palavras e categorias.
-- Recuperação de sessão após recarregar a página ou perder brevemente a conexão; a vaga fica reservada por até 45 segundos.
-- Sorteio de letras sem repetição até esgotar o alfabeto configurado.
-- Respostas simultâneas com salvamento em lote após pequenas pausas de digitação.
-- Encerramento da rodada pelo primeiro jogador que completar todas as categorias e apertar STOP!, ou pelo cronômetro. O servidor valida o preenchimento completo.
-- Conferência sincronizada por categoria: cada tema tem um cronômetro único compartilhado e todos avançam juntos, além de votação de respostas, validação automática e pontuação.
-- Resultado por rodada, ranking final, revanche e chat em tempo real.
-- Interface responsiva para desktop e celular, com animações que respeitam a preferência do sistema por movimento reduzido.
-- Chat reorganizado em cabeçalho, mensagens com avatar/horário/balões e rodapé fixo; a lista rola internamente sem expandir o painel e sem marca d’água no fundo.
-- Roleta de letras sincronizada com a letra sorteada pelo servidor, com indicação visual clara do resultado.
-- Guia **COMO JOGAR** com etapas da partida, pontuação e explicação das configurações atuais, incluindo orientações específicas para o anfitrião.
+Requisitos: **Node.js 20+** e todos os aparelhos na mesma rede Wi-Fi ou cabo.
 
-## Requisitos
+### Windows
+Dê duplo clique em `iniciar-windows.bat`. O script confere a versão do Node, instala as dependências na primeira vez, sobe o servidor em outra janela e abre `http://127.0.0.1:3000` automaticamente.
 
-- Node.js 20 ou superior.
-- npm.
-- Dispositivos conectados à mesma rede local (LAN/Wi-Fi), sem isolamento de clientes ativado no roteador.
-
-## Iniciar o servidor local
-
-1. Descompacte o projeto.
-2. No Windows, dê duplo clique em `iniciar-windows.bat`. O inicializador verifica o Node.js 20+, instala as dependências quando necessário, inicia o servidor em uma janela separada, aguarda o health-check e abre o jogo automaticamente em `http://127.0.0.1:3000`.
-3. Em macOS/Linux (ou para iniciar manualmente), abra o terminal na pasta do projeto e execute:
-
-   ```bash
-   npm install
-   npm start
-   ```
-
-   Depois, abra `http://127.0.0.1:3000` no computador anfitrião.
-
-O servidor escuta explicitamente em `0.0.0.0` (todas as interfaces IPv4). Assim, o mesmo processo atende tanto `http://127.0.0.1:3000` no computador anfitrião quanto o IP IPv4 LAN exibido no terminal para os outros dispositivos. O inicializador verifica a versão ativa e avisa quando uma instância antiga ainda ocupa a porta. Se a porta 3000 já estiver ocupada, feche a outra instância ou inicie definindo `PORT=3001` (no Windows CMD: `set PORT=3001` antes de executar o `.bat`).
-
-## Jogar com amigos pela LAN
-
-1. Todos os dispositivos devem estar conectados à mesma rede Wi-Fi/Ethernet.
-2. O anfitrião inicia o StoopON! no próprio computador e cria uma sala.
-3. Dentro da sala, clique no botão de compartilhar. O jogo copia um link com o IP local e a porta do anfitrião, além do identificador da sala.
-4. Envie esse link aos amigos. Ao abri-lo, eles informam o apelido e entram diretamente na sala convidada.
-5. Para procurar outras salas abertas no mesmo servidor, abra a página principal desse anfitrião e clique em **PROCURAR SALAS**.
-
-**Importante sobre a descoberta de salas:** a lista pública mostra as salas criadas no servidor local ao qual o navegador está conectado. Navegadores comuns não podem varrer ou descobrir automaticamente todos os computadores da rede por broadcast. Por isso, para acessar as salas de outro anfitrião, primeiro é necessário abrir o endereço LAN desse computador ou receber um link compartilhado por ele. Não há servidor central na internet.
-
-O acesso local no próprio computador não exige regra de firewall: use `http://127.0.0.1:3000`. Para que outros dispositivos recebam conexões pela LAN, o sistema operacional, antivírus e roteador ainda precisam permitir conexões entre os dispositivos. Nenhum aplicativo web consegue contornar com segurança um bloqueio de entrada aplicado pelo firewall; quando o Windows exibir uma solicitação de rede para o Node.js, ela precisa ser autorizada para jogar entre computadores. Todos precisam abrir o endereço LAN do anfitrião; `localhost` em outro dispositivo aponta para o próprio dispositivo, não para o anfitrião.
-
-## Testes e verificações
-
+### Linux / macOS / terminal
 ```bash
-npm test
-npm run check
+npm install
+npm start
 ```
 
-## Regras de validação
+O terminal vai mostrar o endereço local (ex.: `http://192.168.0.10:3000`) para passar aos outros jogadores. Dentro da sala também existe um botão para copiar o link de convite já pronto com IP, porta e sala.
 
-O servidor verifica se a resposta não está vazia, se começa com a letra sorteada e se não repete a mesma palavra em duas categorias do mesmo jogador quando essa regra está ativada. A validade semântica (por exemplo, se uma palavra realmente é um animal ou uma cidade) depende da votação dos participantes, pois não há integração com dicionário externo.
+Se a porta `3000` já estiver em uso, rode com outra porta:
+```bash
+PORT=3001 npm start
+```
+(No CMD do Windows: `set PORT=3001` antes de rodar o `.bat`.)
 
-Na conferência, todos os jogadores veem exatamente a mesma categoria ao mesmo tempo. Cada tema possui um cronômetro único da sala, controlado pelo servidor (tempo ajustado à quantidade de participantes, com mínimo de 10 e máximo de 30 segundos; o jogador pode clicar em AVANÇAR depois de votar em todas as respostas, e a sala avança imediatamente quando todos estiverem prontos). Os jogadores podem validar ou invalidar as respostas durante esse intervalo; quem terminar antes aguarda, sem voltar manualmente; quem terminar pode marcar AVANÇAR e aguardar os demais Quando o tempo termina, o servidor troca a categoria para todos simultaneamente e inicia o mesmo intervalo para o próximo tema. Após o tempo do último tema, a conferência termina e os resultados são calculados para todos. Votos tardios ou referentes a outra categoria são recusados. Jogadores não votam nas próprias respostas. Uma resposta é reprovada quando recebe mais votos de inválida do que de válida; empate ou ausência de votos mantém a resposta, desde que passe nas regras automáticas.
+---
 
-## Limitações atuais
+## Como funciona o jogo
 
-- As salas ficam na memória do processo anfitrião. Encerrar ou reiniciar o servidor encerra as salas ativas.
-- A busca de salas é restrita ao servidor LAN aberto no endereço atual; não faz descoberta automática de outros computadores na rede.
-- Não há contas, persistência de ranking ou histórico permanente de partidas.
-- A reconexão recupera a vaga por até 45 segundos, desde que o processo do anfitrião permaneça ativo.
-- O anfitrião precisa manter o computador ligado, o servidor aberto e conectado à rede durante a partida.
+O servidor centraliza todo o estado da partida em memória: sorteio das letras (sem repetir até fechar o alfabeto escolhido), validação de STOP, relógio da conferência e pontuação.
+
+- **Salas na LAN:** crie uma sala pública ou clique em **Procurar salas** para entrar direto, sem precisar digitar código. Suporta até 50 jogadores por sala, com reserva de vaga por 45 segundos se alguém atualizar a página ou cair rápido.
+- **Lobby configurável:** o anfitrião escolhe rodadas (1 a 20), tempo (30s a 180s), limite de jogadores, letras ativas, regras de palavras compostas/repetidas e até 16 categorias (a partida sorteia 12 quando há mais que isso). Também há 4 pacotes prontos de categorias (*Clássico*, *Diversão*, *Cultura Pop* e *Tech & Games*).
+- **Rodada:** todos preenchem juntos. `Enter` pula para o próximo campo vazio e `Ctrl + Enter` dispara o `STOP!` assim que tudo estiver preenchido. A barra lateral mostra o progresso de cada jogador em tempo real.
+- **Conferência sincronizada:** as respostas são avaliadas uma categoria por vez, com o mesmo cronômetro para a sala inteira (10s a 30s conforme a quantidade de jogadores). Quem terminar antes clica em **Avançar**; quando todos ficarem prontos, o jogo passa para o próximo tema na hora.
+- **Pontuação:** `10` pontos para resposta válida exclusiva, `5` para válida repetida e `0` para inválida ou vazia. Ao final, além do pódio e dos destaques da partida, o anfitrião pode iniciar revanche ou **Voltar ao lobby** mantendo a galera na sala.
+
+### Modos de jogo
+
+1. **Clássico** — regras tradicionais de Stop, ideal para partidas rápidas ou salas grandes.
+2. **Sobrecarga** — adiciona três mecânicas validadas no servidor a cada rodada:
+   - **Categoria Dourada (2x):** um tema sorteado vale o dobro (`20` pts exclusiva / `10` pts repetida).
+   - **Mutador de rodada:** *Palavra Longa* (7+ letras dá `+3` pts), *Curto e Grosso* (máximo de 6 letras), *Letra Banida* (uma letra secundária proibida na rodada) ou *Tudo ou Nada* (`-3` pts por campo vazio ou inválido, sem ficar negativo na rodada).
+   - **Pânico Pós-STOP:** quem completar tudo e apertar `STOP!` dispara uma contagem final de até 10 segundos para os outros tentarem salvar o que falta. Se todas as respostas de quem apertou STOP passarem na conferência, ele ganha `+5` pts extras.
+
+---
+
+## Scripts
+
+```bash
+npm start      # Sobe o servidor em 0.0.0.0:3000
+npm run dev    # Sobe com node --watch
+npm run check  # Verifica sintaxe JS do servidor, cliente e módulos lib/
+npm test       # Roda a suíte de testes (node:test)
+```
+
+---
 
 ## Estrutura
 
 ```text
-stoop-online-local-main/
-├── public/
-│   ├── assets/
-│   ├── index.html
-│   ├── style.css
-│   └── client.js
-├── server.js
+├── server.js                  # Express + Socket.IO, estado das salas e regras
 ├── lib/
-│   └── review-timer.js
+│   ├── review-timer.js        # Relógio compartilhado da fase de conferência
+│   └── overdrive.js           # Regras do modo Sobrecarga, mutadores e prêmios
+├── public/
+│   ├── index.html             # Entrada HTML e cache-busting
+│   ├── client.js              # Interface, Socket.IO, validação ao vivo e áudio
+│   ├── style.css              # Visual Sunset Game (desktop, mobile e scrollbars)
+│   └── assets/                # Ícones SVG e 9 avatares PNG
 ├── tests/
-├── package.json
-├── iniciar-windows.bat
-└── README.md
+│   ├── overdrive.test.js      # Regras do modo Sobrecarga e destaques
+│   ├── review-timer.test.js   # Temporizador compartilhado da conferência
+│   ├── source-contract.test.js# Contratos de servidor, cliente, CSS e launcher
+│   └── client-ui.test.js      # Fluxos de interface em sandbox VM
+├── iniciar-windows.bat        # Inicializador LAN no Windows
+└── CHANGELOG.md
 ```
 
-### Correção de layout da versão 1.7.1
-A tela da sala não é mais centralizada verticalmente quando o conteúdo excede a altura disponível. Em desktops, o tabuleiro ocupa a altura útil da janela; o painel central pode rolar internamente e o chat mantém cabeçalho, mensagens e rodapé em faixas separadas, sem aumentar a altura da página.
+---
+
+## Observações sobre rede local
+
+- Os dados das salas ficam só na memória do processo Node.js; fechar o terminal encerra as partidas abertas.
+- A busca de salas lista apenas as salas abertas no servidor ao qual o navegador está conectado (não faz varredura na rede inteira).
+- Se outro celular ou PC não conseguir abrir o link pelo IP local, confira se o firewall do Windows está liberando o Node.js na rede privada e se o roteador não está com isolamento de clientes ativado.

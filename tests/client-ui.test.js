@@ -368,3 +368,72 @@ test('new round renders a letter reveal overlay', () => {
   assert.match(h.app.innerHTML, /round-reveal-wheel/);
   assert.match(h.app.innerHTML, />M</);
 });
+
+
+test('overdrive mode renders golden category, active mutator, panic banner and live warnings', () => {
+  const now = Date.now();
+  const state = {
+    code: 'AB234', gameId: 'game-overdrive', phase: 'playing', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 6, me: { id: 'player-a', name: 'Eu', avatar: 'bird.png' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 20, isHost: true, connected: true, filledCount: 1, answers: { Animal: 'Elefante' } },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 15, isHost: false, connected: true, filledCount: 2, answers: {} }
+    ],
+    settings: { gameMode: 'sobrecarga', rounds: 3, duration: 60, categories: ['Animal', 'Objeto'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 1, letter: 'E', goldenCategory: 'Animal',
+    mutator: { id: 'curto_e_grosso', name: 'Curto e Grosso', shortTag: 'MÁX. 6 LETRAS', description: 'Máximo de 6 letras.' },
+    panicActive: true, panicEndsAt: now + 8000, panicTriggeredBy: { id: 'player-b', name: 'Bia', avatar: 'cat.png' },
+    roundEndsAt: now + 8000, answerSyncGraceUntil: 0, reviewEndsAt: null,
+    chat: [], answerCards: [], lastRound: null, finalRanking: null, matchAwards: []
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /CATEGORIA DOURADA \(2x\)/);
+  assert.match(h.app.innerHTML, /Curto e Grosso/);
+  assert.match(h.app.innerHTML, /PÂNICO PÓS-STOP/);
+  assert.match(h.app.innerHTML, /Máx\. 6 letras/);
+  assert.match(h.app.innerHTML, /data-action="stop-round"[^>]*disabled/);
+});
+
+test('finished screen renders match awards and host return-to-lobby action', async () => {
+  const state = {
+    code: 'AB234', gameId: 'game-finished', phase: 'finished', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 6, me: { id: 'player-a', name: 'Eu', avatar: 'bird.png' },
+    players: [
+      { id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 120, isHost: true, connected: true, filledCount: 0 },
+      { id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 95, isHost: false, connected: true, filledCount: 0 }
+    ],
+    settings: { gameMode: 'sobrecarga', rounds: 3, duration: 60, categories: ['Animal', 'Objeto', 'Nome'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 3, letter: 'E', roundEndsAt: null, reviewEndsAt: null,
+    chat: [], answerCards: [], lastRound: null,
+    finalRanking: [
+      { position: 1, id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 120 },
+      { position: 2, id: 'player-b', name: 'Bia', avatar: 'cat.png', score: 95 }
+    ],
+    matchAwards: [
+      { id: 'fastest-stop', title: 'Dedo Mais Rápido', subtitle: '2 vezes gritando STOP!', playerId: 'player-a', playerName: 'Eu', avatar: 'bird.png' }
+    ]
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /Dedo Mais Rápido/);
+  assert.match(h.app.innerHTML, /data-action="return-lobby"/);
+  const returnBtn = { dataset: { action: 'return-lobby' } };
+  await h.app.listeners.click({ target: { closest: () => returnBtn } });
+  assert.ok(h.socketCalls.some(call => call.name === 'returnToLobby'));
+});
+
+
+test('roulette starts unrevealed with mystery slot and reveals only after spin completes', () => {
+  const state = {
+    code: 'AB234', gameId: 'game-reveal-timing', phase: 'playing', hostId: 'player-a', isHost: true,
+    connectedPlayers: 2, maxPlayers: 4, me: { id: 'player-a', name: 'Eu', avatar: 'bird.png' },
+    players: [{ id: 'player-a', name: 'Eu', avatar: 'bird.png', score: 0, isHost: true, connected: true, filledCount: 0 }],
+    settings: { gameMode: 'classico', rounds: 2, duration: 60, categories: ['Nome', 'Animal'], includeRareLetters: false, compoundWords: true, noRepeatWords: true },
+    round: 2, letter: 'E', roundEndsAt: Date.now() + 60000, answerSyncGraceUntil: 0,
+    reviewEndsAt: null, reviewDuration: 10, reviewCategoryDuration: 10, reviewProgress: null,
+    chat: [], answerCards: [], lastRound: null, finalRanking: null, matchAwards: []
+  };
+  const h = createClientHarness(state);
+  assert.match(h.app.innerHTML, /SORTEANDO LETRA\.\.\./);
+  assert.match(h.app.innerHTML, /round-reveal-mystery/);
+  assert.doesNotMatch(h.app.innerHTML, /round-letter-reveal-card is-revealed/);
+});
