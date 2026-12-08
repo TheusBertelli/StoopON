@@ -94,12 +94,5 @@ stoop-online-local-main/
 └── README.md
 ```
 
-
-## Acessibilidade e uso em celulares (1.7.0)
-
-No cabeçalho do chat há controles **A−**, **A** e **A+** para diminuir, restaurar ou aumentar o tamanho da fonte. Os tamanhos disponíveis são 12, 14, 16 e 18 px, e a preferência fica salva neste navegador.
-
-Em celulares, a interface reorganiza o tabuleiro em uma coluna, mostra os jogadores em uma faixa horizontal, amplia os campos de resposta e os alvos de toque e mantém o chat em uma área própria com rolagem interna. A barra principal de ação acompanha a rolagem da página.
-
 ### Correção de layout da versão 1.7.1
 A tela da sala não é mais centralizada verticalmente quando o conteúdo excede a altura disponível. Em desktops, o tabuleiro ocupa a altura útil da janela; o painel central pode rolar internamente e o chat mantém cabeçalho, mensagens e rodapé em faixas separadas, sem aumentar a altura da página.
